@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Member = require('../models/Member');
 const Transaction = require('../models/Transaction');
+const MemberContribution = require('../models/MemberContribution');
 let QRCodeGenerator;
 try {
   QRCodeGenerator = require('../utils/qrCodeGenerator');
@@ -10,6 +11,69 @@ try {
   QRCodeGenerator = null;
 }
 const { authenticateToken } = require('../middleware/auth');
+const {
+  findMemberForUser,
+  isSelfServiceRole,
+  sendMemberAccessError,
+} = require('../utils/memberAccess');
+
+router.get('/me', authenticateToken, async (req, res) => {
+  try {
+    const member = await findMemberForUser(req.user);
+    res.json({
+      success: true,
+      member: {
+        _id: member._id,
+        firstName: member.firstName,
+        lastName: member.lastName,
+        email: member.email,
+        phone: member.phone,
+        address: member.address,
+        dob: member.dob,
+        joinDate: member.joinDate,
+        status: member.status,
+        memberNumber: member.memberNumber,
+        displayId: member.displayId,
+        emergencyContactName: member.emergencyContactName,
+        emergencyContactPhone: member.emergencyContactPhone,
+      },
+    });
+  } catch (error) {
+    return sendMemberAccessError(res, error);
+  }
+});
+
+router.get('/me/giving', authenticateToken, async (req, res) => {
+  try {
+    const member = await findMemberForUser(req.user);
+    const [transactions, contributions] = await Promise.all([
+      Transaction.find({ 'payee.memberId': member._id })
+        .select('type description category amount date paymentMethod reference monthsCovered')
+        .sort({ _id: -1 })
+        .limit(100)
+        .lean(),
+      MemberContribution.find({ memberId: member._id })
+        .select('type category description quantity value date receiptIssued receiptNumber transactionId monthsCovered')
+        .sort({ _id: -1 })
+        .limit(100)
+        .lean(),
+    ]);
+
+    res.json({ success: true, transactions, contributions });
+  } catch (error) {
+    return sendMemberAccessError(res, error);
+  }
+});
+
+router.use((req, res, next) => {
+  if (!isSelfServiceRole(req.user?.role)) return next();
+  if (req.method === 'GET' && ['/me', '/me/giving'].includes(req.path)) return next();
+  return res.status(403).json({
+    success: false,
+    error: 'Member accounts can only access their own profile and giving information.',
+    code: 'SELF_SERVICE_ONLY',
+  });
+});
 
 function parseDateInput(val) {
   if (!val) return null;

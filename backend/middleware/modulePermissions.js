@@ -123,6 +123,15 @@ function authorizeModulePermission(module, action) {
 
 function authorizeModuleByMethod(module) {
     return (req, res, next) => {
+        if (
+            module === 'contributions'
+            && ['member', 'visitor'].includes(req.user?.role)
+            && req.method === 'GET'
+            && /^\/member\/[^/]+(?:\/tithe-status)?\/?$/.test(req.path || '')
+        ) {
+            return next();
+        }
+
         let action;
         if (req.method === 'GET' || req.method === 'HEAD') {
             action = 'view';

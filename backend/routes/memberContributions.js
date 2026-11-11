@@ -6,6 +6,11 @@ const Member = require('../models/Member');
 const Transaction = require('../models/Transaction');
 const InventoryItem = require('../models/InventoryItem');
 const { authenticateToken } = require('../middleware/auth');
+const {
+  findMemberForUser,
+  isSelfServiceRole,
+  sendMemberAccessError,
+} = require('../utils/memberAccess');
 
 // Parse DD/MM/YYYY and ISO/standard date strings only.
 // The app must use day-first dates consistently; MM/DD/YYYY is rejected to avoid ambiguity.
@@ -94,6 +99,34 @@ function parseContributionDate(value) {
 
 // Apply authentication to all routes
 router.use(authenticateToken);
+
+router.use(async (req, res, next) => {
+  if (!isSelfServiceRole(req.user?.role)) return next();
+
+  const ownMemberRoute = req.method === 'GET'
+    && req.path.match(/^\/member\/([^/]+)(?:\/tithe-status)?\/?$/);
+  if (!ownMemberRoute) {
+    return res.status(403).json({
+      success: false,
+      error: 'Member accounts can only access their own contribution information.',
+      code: 'SELF_SERVICE_ONLY',
+    });
+  }
+
+  try {
+    const member = await findMemberForUser(req.user);
+    if (String(member._id) !== ownMemberRoute[1]) {
+      return res.status(403).json({
+        success: false,
+        error: 'You can only access your own contribution information.',
+        code: 'MEMBER_OWNERSHIP_REQUIRED',
+      });
+    }
+    return next();
+  } catch (error) {
+    return sendMemberAccessError(res, error);
+  }
+});
 
 // Category definitions for frontend
 const CATEGORIES = {
