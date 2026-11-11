@@ -5,7 +5,7 @@ const Member = require('../models/Member');
 const Counter = require('../models/Counter');
 const mongoose = require('mongoose');
 const moment = require('moment');
-const { authenticateToken, authorizeRoles, committeeOnly } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
 function parseDateInput(value) {
   if (!value) return null;
@@ -58,7 +58,6 @@ function formatDateForInput(dateValue) {
 router.use(authenticateToken);
 
 // Only committee members can access promises
-router.use(committeeOnly);
 
 // GET /api/promises - Get all promises with filters
 router.get('/', async (req, res) => {

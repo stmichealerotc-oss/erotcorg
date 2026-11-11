@@ -4,7 +4,9 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const User = require('../models/Users');
+const databaseService = require('../config/database');
 const { authenticateToken } = require('../middleware/auth');
+const { getEffectiveModulePermissions } = require('../middleware/modulePermissions');
 
 // STEP 4: Login rate limiter to prevent brute force attacks
 const loginLimiter = rateLimit({
@@ -70,6 +72,14 @@ router.post('/login', loginLimiter, async (req, res) => {
                 expiresIn: process.env.JWT_EXPIRES_IN || '24h',
                 requiresPasswordChange: false,
                 requiresEmailVerification: false
+            });
+        }
+
+        if (databaseService.getStatus().readyState !== 1) {
+            return res.status(503).json({
+                success: false,
+                error: 'Login is temporarily unavailable because the database is disconnected.',
+                code: 'DATABASE_UNAVAILABLE'
             });
         }
 
@@ -151,6 +161,7 @@ router.post('/login', loginLimiter, async (req, res) => {
             name: user.name,
             email: user.email,
             permissions: user.permissions,
+            modulePermissions: getEffectiveModulePermissions(user),
             lastLogin: user.lastLogin,
             isFirstLogin: user.isFirstLogin,
             accountStatus: user.accountStatus,
@@ -209,6 +220,7 @@ router.get('/verify', authenticateToken, async (req, res) => {
             name: req.user.name,
             email: req.user.email,
             permissions: req.user.permissions,
+            modulePermissions: getEffectiveModulePermissions(req.user),
             lastLogin: req.user.lastLogin
         };
 

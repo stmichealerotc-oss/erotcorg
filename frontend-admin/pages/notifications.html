@@ -173,21 +173,9 @@
                         </small>
                     </div>
 
-                    <div class="form-group">
-                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                            <input type="checkbox" id="scheduleForLater" style="width: 18px; height: 18px; cursor: pointer;">
-                            <span>Schedule for later</span>
-                        </label>
-                    </div>
-
-                    <div class="form-group" id="scheduleGroup" style="display: none;">
-                        <label>Send Date & Time *</label>
-                        <input type="datetime-local" id="scheduledTime" 
-                               style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
-                        <small style="color: #666; font-size: 12px; margin-top: 5px; display: block;">
-                            ⏰ Select when you want this notification to be sent
-                        </small>
-                    </div>
+                    <p style="color: #666; font-size: 12px; margin: 8px 0 14px;">
+                        Notifications are sent immediately. Scheduling is not available yet.
+                    </p>
 
                     <button type="submit" class="btn btn-primary" style="width: 100%;">
                         📤 Send Notification
@@ -268,11 +256,6 @@
             }
         });
 
-        // Toggle schedule options
-        document.getElementById('scheduleForLater').addEventListener('change', (e) => {
-            document.getElementById('scheduleGroup').style.display = e.checked ? 'block' : 'none';
-        });
-
         // Send notification
         document.getElementById('notificationForm').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -284,7 +267,6 @@
             const type = document.getElementById('type').value;
             const priority = document.getElementById('priority').value;
             const audience = document.getElementById('audience').value;
-            const scheduleForLater = document.getElementById('scheduleForLater').checked;
             
             console.log('Form values:', { title, message, type, priority, audience });
             
@@ -325,16 +307,6 @@
             } else {
                 payload.recipients = 'all'; // Send to all members
                 console.log('📤 Sending to all members');
-            }
-
-            // Schedule if needed
-            if (scheduleForLater) {
-                const scheduledTime = document.getElementById('scheduledTime').value;
-                if (!scheduledTime) {
-                    alert('Please select a date and time for scheduling');
-                    return;
-                }
-                payload.scheduledTime = scheduledTime;
             }
 
             const submitBtn = e.target.querySelector('button[type="submit"]');

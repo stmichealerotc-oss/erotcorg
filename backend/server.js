@@ -28,6 +28,7 @@ const kidsProgram2Routes = require('./routes/kidsProgram');
 const contactRoutes = require('./routes/contact');
 const articlesRoutes = require('./routes/articles');
 const notificationRoutes = require('./routes/notifications');
+const publicAnnouncementRoutes = require('./routes/publicAnnouncements');
 const libraryRoutes = require('./routes/library');
 const orthodoxLibraryRoutes = require('./routes/orthodoxLibrary');
 const volunteerProfileRoutes = require('./routes/volunteerProfiles');
@@ -442,20 +443,22 @@ app.use('/api/members', express_router_public);
 // ================= PROTECTED CMS API ROUTES =================
 // STEP 5: All CMS routes now require authentication
 const { authenticateToken } = require('./middleware/auth');
+const { authorizeModuleByMethod } = require('./middleware/modulePermissions');
 
-app.use('/api/members', authenticateToken, membersRoutes);
+app.use('/api/members', authenticateToken, authorizeModuleByMethod('members'), membersRoutes);
 app.use('/api/member-cards', authenticateToken, memberCardsRoutes);
-app.use('/api/accounting', authenticateToken, accountingRoutes);
-app.use('/api/inventory', authenticateToken, inventoryRoutes);
-app.use('/api/reports', authenticateToken, reportsRoutes);
-app.use('/api/tasks', authenticateToken, taskRoutes);
-app.use('/api/promises', authenticateToken, promiseRoutes);
-app.use('/api/member-contributions', authenticateToken, memberContributionsRoutes);
+app.use('/api/accounting', authenticateToken, authorizeModuleByMethod('accounting'), accountingRoutes);
+app.use('/api/inventory', authenticateToken, authorizeModuleByMethod('inventory'), inventoryRoutes);
+app.use('/api/reports', authenticateToken, authorizeModuleByMethod('reports'), reportsRoutes);
+app.use('/api/tasks', authenticateToken, authorizeModuleByMethod('tasks'), taskRoutes);
+app.use('/api/promises', authenticateToken, authorizeModuleByMethod('promises'), promiseRoutes);
+app.use('/api/member-contributions', authenticateToken, authorizeModuleByMethod('contributions'), memberContributionsRoutes);
 app.use('/api/user-management', authenticateToken, userManagementRoutes);
-app.use('/api/signatures', authenticateToken, signaturesRoutes);
-app.use('/api/documents',     authenticateToken, documentsRoutes);
-app.use('/api/certificates', authenticateToken, certificatesRoutes); // Church document registry
+app.use('/api/signatures', authenticateToken, authorizeModuleByMethod('accounting'), signaturesRoutes);
+app.use('/api/documents', authenticateToken, authorizeModuleByMethod('documents'), documentsRoutes);
+app.use('/api/certificates', authenticateToken, authorizeModuleByMethod('certificates'), certificatesRoutes); // Church document registry
 app.use('/api/notifications', notificationRoutes); // Auth handled in route file
+app.use('/api/announcements', publicAnnouncementRoutes);
 
 // Health endpoint
 app.get('/api/health', async (req, res) => {

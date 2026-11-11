@@ -4,6 +4,10 @@ class UserManagement {
         this.currentPage = 1;
         this.totalPages = 1;
         this.currentUser = null;
+        this.permissionModules = [];
+        this.permissionActions = [];
+        this.permissionDefaults = {};
+        this.modulePermissions = {};
         this.init();
     }
 
@@ -18,6 +22,7 @@ class UserManagement {
         if (!this._pageRoot) return; // navigated away during waitForDOM
         
         this.setupEventListeners();
+        await this.loadPermissionOptions();
         await this.loadUsers();
         if (!this._pageRoot) return; // navigated away during loadUsers
         
@@ -83,6 +88,23 @@ class UserManagement {
         safeAddEventListener('user-search', 'input', this.debounce(() => this.loadUsers(), 300));
         safeAddEventListener('role-filter', 'change', () => this.loadUsers());
         safeAddEventListener('status-filter', 'change', () => this.loadUsers());
+        safeAddEventListener('user-role', 'change', (event) => {
+            this.modulePermissions = this.getDefaultPermissions(event.target.value);
+            this.renderPermissionsEditor();
+        });
+
+        const permissionsBody = document.getElementById('user-permissions-body');
+        if (permissionsBody) {
+            permissionsBody.addEventListener('change', (event) => {
+                const input = event.target;
+                if (!input.matches('[data-permission-module][data-permission-action]')) return;
+                const { permissionModule, permissionAction } = input.dataset;
+                this.modulePermissions[permissionModule] = {
+                    ...(this.modulePermissions[permissionModule] || {}),
+                    [permissionAction]: input.checked,
+                };
+            });
+        }
 
         // Add user button - this is the critical one
         safeAddEventListener('add-user-btn', 'click', (e) => {
@@ -130,6 +152,55 @@ class UserManagement {
         });
         
         console.log('🔧 Event listeners setup complete');
+    }
+
+    async loadPermissionOptions() {
+        try {
+            const response = await API.get('/user-management/permission-options');
+            this.permissionModules = Array.isArray(response.modules) ? response.modules : [];
+            this.permissionActions = Array.isArray(response.actions) ? response.actions : ['view', 'create', 'edit', 'delete'];
+            this.permissionDefaults = response.defaults || {};
+        } catch (error) {
+            console.error('Failed to load permission options:', error);
+            this.showError('Could not load permission settings. User permissions cannot be safely edited.');
+            this.permissionModules = [];
+        }
+    }
+
+    getDefaultPermissions(role) {
+        const defaults = this.permissionDefaults[role];
+        return defaults ? JSON.parse(JSON.stringify(defaults)) : {};
+    }
+
+    renderPermissionsEditor() {
+        const body = document.getElementById('user-permissions-body');
+        if (!body) return;
+        if (!this.permissionModules.length) {
+            body.innerHTML = '<tr><td colspan="5">Permission settings are unavailable.</td></tr>';
+            return;
+        }
+
+        const isSuperAdmin = document.getElementById('user-role')?.value === 'super-admin';
+        body.innerHTML = this.permissionModules.map(module => {
+            const modulePermissions = this.modulePermissions[module.id] || {};
+            return `
+                <tr>
+                    <td>${module.label}</td>
+                    ${this.permissionActions.map(action => `
+                        <td>
+                            <input
+                                type="checkbox"
+                                data-permission-module="${module.id}"
+                                data-permission-action="${action}"
+                                aria-label="${action} ${module.label}"
+                                ${modulePermissions[action] ? 'checked' : ''}
+                                ${isSuperAdmin ? 'disabled' : ''}
+                            >
+                        </td>
+                    `).join('')}
+                </tr>
+            `;
+        }).join('');
     }
 
     async loadUsers() {
@@ -319,6 +390,7 @@ class UserManagement {
             statusGroup.style.display = 'none';
             this.clearUserForm();
         }
+        this.renderPermissionsEditor();
 
         console.log('🔧 Adding show class to modal...');
         modal.classList.add('show');
@@ -353,11 +425,17 @@ class UserManagement {
         document.getElementById('user-role').value = user.role;
         document.getElementById('user-status').value = user.accountStatus;
         document.getElementById('user-active').checked = user.isActive;
+        this.modulePermissions = user.modulePermissions
+            ? JSON.parse(JSON.stringify(user.modulePermissions))
+            : this.getDefaultPermissions(user.role);
+        this.renderPermissionsEditor();
     }
 
     clearUserForm() {
         document.getElementById('user-form').reset();
         document.getElementById('user-active').checked = true;
+        this.modulePermissions = {};
+        this.renderPermissionsEditor();
     }
 
     async saveUser() {
@@ -370,7 +448,8 @@ class UserManagement {
                 username: formData.get('username'),
                 email: formData.get('email'),
                 role: formData.get('role'),
-                isActive: formData.get('isActive') === 'on'
+                isActive: formData.get('isActive') === 'on',
+                modulePermissions: this.modulePermissions,
             };
 
             // Basic validation

@@ -86,6 +86,26 @@ isValidPage(page) {
 
    async loadPage(page, data = {}) {
     console.log('🎯 loadPage called with:', page);
+
+    const pageModules = {
+        dashboard: 'dashboard',
+        members: 'members',
+        memberProfile: 'members',
+        accounting: 'accounting',
+        notifications: 'notifications',
+        inventory: 'inventory',
+        reports: 'reports',
+        taskmanagement: 'tasks',
+        userManagement: 'user-management',
+        documents: 'documents',
+        certificates: 'certificates',
+        'financailreo2018-2025': 'reports',
+    };
+    const requiredModule = pageModules[page];
+    if (requiredModule && window.authSystem?.hasModulePermission(requiredModule, 'view') === false) {
+        console.warn(`Page load denied: missing view permission for ${requiredModule}`);
+        return;
+    }
     
     // ✅ CONSISTENT FILE MAPPING
     const pageFileMap = {

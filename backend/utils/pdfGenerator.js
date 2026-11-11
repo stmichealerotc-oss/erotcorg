@@ -164,9 +164,9 @@ class PDFGenerator {
 
             // ── Church name & address header ──────────────────────────────
             doc.fontSize(18).fillColor(blue).font('Helvetica-Bold')
-               .text('St Michael Eritrean Orthodox Church', { align: 'center' });
+                   .text('St Michael Eritrean Orthodox Church', { align: 'center' });
             doc.fontSize(9).fillColor(grey).font('Helvetica')
-               .text('60 Osborne Street, Joondanna, WA 6060', { align: 'center' })
+                   .text('60 Osborne Street, Joondanna, WA 6060', { align: 'center' })
                .text('ABN: 80798549161  |  stmichaelerotc@gmail.com  |  erotc.org', { align: 'center' });
 
             doc.moveDown(0.4);
@@ -1018,6 +1018,43 @@ class PDFGenerator {
                     totalDebits, totalCredits, transactions,
                     churchName, churchAddress, churchABN } = data;
 
+            const statementValidationError = message => Object.assign(new Error(message), { code: 'STATEMENT_VALIDATION_ERROR' });
+            const toCents = value => Math.round((Number(value) + Number.EPSILON) * 100);
+            const centsToAmount = cents => cents / 100;
+            const sortedTransactions = (transactions || []).map((transaction, index) => {
+                const timestamp = new Date(transaction.date).getTime();
+                if (!Number.isFinite(timestamp)) {
+                    throw statementValidationError(`Statement contains a transaction with an invalid date (row ${index + 1}).`);
+                }
+                return { transaction, timestamp, index };
+            }).sort((a, b) => a.timestamp - b.timestamp || a.index - b.index)
+              .map(item => item.transaction);
+
+            let calculatedCreditsCents = 0;
+            let calculatedDebitsCents = 0;
+            sortedTransactions.forEach(transaction => {
+                const amountCents = toCents(transaction.amount);
+                if (!Number.isFinite(amountCents) || amountCents < 0) {
+                    throw statementValidationError(`Statement contains an invalid transaction amount (transaction ${transaction._id || 'unknown'}).`);
+                }
+                if (transaction.type === 'expense') calculatedDebitsCents += amountCents;
+                else calculatedCreditsCents += amountCents;
+            });
+
+            const calculatedClosingCents = toCents(openingBalance) + calculatedCreditsCents - calculatedDebitsCents;
+            const totalsMatch = toCents(totalCredits) === calculatedCreditsCents
+                && toCents(totalDebits) === calculatedDebitsCents;
+            const closingMatches = toCents(closingBalance) === calculatedClosingCents;
+            if (!totalsMatch || !closingMatches) {
+                throw statementValidationError(
+                    `Statement reconciliation failed. Expected credits $${centsToAmount(calculatedCreditsCents).toFixed(2)}, ` +
+                    `debits $${centsToAmount(calculatedDebitsCents).toFixed(2)}, and closing balance $${centsToAmount(calculatedClosingCents).toFixed(2)}.`
+                );
+            }
+            const reconciledCredits = centsToAmount(calculatedCreditsCents);
+            const reconciledDebits = centsToAmount(calculatedDebitsCents);
+            const reconciledClosing = centsToAmount(calculatedClosingCents);
+
             const blue      = '#4a6fa5';
             const darkBlue  = '#2c4a7c';
             const green     = '#2e7d32';
@@ -1053,7 +1090,7 @@ class PDFGenerator {
                .text('FINANCIAL STATEMENT', L, y, { width: W, align: 'center' });
             y += 20;
             doc.fontSize(10).fillColor(grey).font('Helvetica')
-               .text(`Statement Period:  ${startStr}  →  ${endStr}`, L, y, { width: W, align: 'center' });
+               .text(`Statement Period:  ${startStr} to ${endStr}`, L, y, { width: W, align: 'center' });
             y += 18;
 
             // Divider
@@ -1064,9 +1101,9 @@ class PDFGenerator {
             const cardW = (W - 9) / 4;  // 3 gaps of 3pt
             const cards = [
                 { label: 'Opening Balance', value: fmt$(openingBalance), color: blue },
-                { label: 'Total Credits',   value: fmt$(totalCredits),   color: green },
-                { label: 'Total Debits',    value: fmt$(totalDebits),    color: red },
-                { label: 'Closing Balance', value: fmt$(closingBalance), color: darkBlue }
+                { label: 'Total Credits',   value: fmt$(reconciledCredits), color: green },
+                { label: 'Total Debits',    value: fmt$(reconciledDebits),  color: red },
+                { label: 'Closing Balance', value: fmt$(reconciledClosing), color: darkBlue }
             ];
 
             cards.forEach((card, i) => {
@@ -1085,7 +1122,7 @@ class PDFGenerator {
             // Group by category
             const incomeByCategory  = {};
             const expenseByCategory = {};
-            (transactions || []).forEach(tx => {
+            sortedTransactions.forEach(tx => {
                 const cat = tx.category || 'Uncategorised';
                 if (tx.type === 'expense') {
                     expenseByCategory[cat] = (expenseByCategory[cat] || 0) + Number(tx.amount);
@@ -1142,22 +1179,22 @@ class PDFGenerator {
                 doc.rect(L + halfW + 8, y, halfW, 18).fillColor('#ffebee').fill();
                 doc.fontSize(8).fillColor(green).font('Helvetica-Bold')
                    .text('Total Income',   L + 6,             y + 5, { width: halfW - 70 })
-                   .text(fmt$(totalCredits), L + halfW - 60,  y + 5, { width: 54, align: 'right' });
+                   .text(fmt$(reconciledCredits), L + halfW - 60,  y + 5, { width: 54, align: 'right' });
                 doc.fillColor(red)
                    .text('Total Expenses',  L + halfW + 14,   y + 5, { width: halfW - 70 })
-                   .text(fmt$(totalDebits), L + W - 60,       y + 5, { width: 54, align: 'right' });
+                   .text(fmt$(reconciledDebits), L + W - 60,       y + 5, { width: 54, align: 'right' });
 
                 y += 24;
             }
 
             // Net result banner
-            const net = Number(closingBalance) - Number(openingBalance);
+            const net = reconciledClosing - Number(openingBalance);
             const netColor = net >= 0 ? green : red;
             doc.rect(L, y, W, 24).fillColor(net >= 0 ? '#e8f5e9' : '#ffebee').fill();
             doc.rect(L, y, W, 24).strokeColor(netColor).lineWidth(0.5).stroke();
             doc.fontSize(9).fillColor(netColor).font('Helvetica-Bold')
                .text(
-                 `Net Movement for Period:   ${fmt$(Math.abs(net))}  ${net >= 0 ? '▲ Surplus' : '▼ Deficit'}`,
+                 `Net Movement for Period:   ${fmt$(Math.abs(net))}  ${net >= 0 ? 'Surplus' : 'Deficit'}`,
                  L + 10, y + 8, { width: W - 20, align: 'center' });
             y += 32;
 
@@ -1166,59 +1203,82 @@ class PDFGenerator {
                .text('Transaction Detail', L, y);
             y += 14;
 
-            // Column widths totalling W=545
-            // date=62  desc=190  ref=68  cat=80  debit=60  credit=60  bal=75
-            const cDate=L, cDesc=L+62, cRef=L+252, cCat=L+320, cDebit=L+400,
-                  cCredit=L+460, cBal=L+470;
-            const wDate=62, wDesc=188, wRef=66, wCat=78, wDebit=58, wCredit=58, wBal=75;
+            const wDate=53, wDesc=150, wRef=59, wCat=62, wDebit=63, wCredit=63, wBal=95;
+            const cDate=L, cDesc=cDate+wDate, cRef=cDesc+wDesc, cCat=cRef+wRef,
+                cDebit=cCat+wCat, cCredit=cDebit+wDebit, cBal=cCredit+wCredit;
+            const drawCell = (value, x, yy, width, height, options = {}) => {
+                const fontSize = options.fontSize || 7.5;
+                const inset = options.inset ?? 4;
+                const maxWidth = width - inset * 2;
+                let text = String(value ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+                const originalText = text;
+                doc.font(options.font || 'Helvetica').fontSize(fontSize).fillColor(options.color || dark);
+                while (text && doc.widthOfString(`${text}…`) > maxWidth) {
+                    text = text.slice(0, -1).trimEnd();
+                }
+                if (text.length < originalText.length) text += '…';
+                doc.save();
+                doc.rect(x, yy, width, height).clip();
+                doc.text(text, x + inset, yy + Math.max(2, (height - fontSize) / 2), {
+                    width: maxWidth,
+                    height: height - 2,
+                    align: options.align || 'left',
+                    lineBreak: false,
+                });
+                doc.restore();
+            };
 
             const drawTableHeader = (yy) => {
                 doc.rect(L, yy, W, 20).fillColor(blue).fill();
-                doc.fontSize(7.5).fillColor('#ffffff').font('Helvetica-Bold');
-                doc.text('Date',        cDate   + 3, yy + 6, { width: wDate });
-                doc.text('Description', cDesc   + 3, yy + 6, { width: wDesc });
-                doc.text('Reference',   cRef    + 3, yy + 6, { width: wRef });
-                doc.text('Category',    cCat    + 3, yy + 6, { width: wCat });
-                doc.text('Debit',       cDebit  + 3, yy + 6, { width: wDebit,  align: 'right' });
-                doc.text('Credit',      cCredit + 3, yy + 6, { width: wCredit, align: 'right' });
-                doc.text('Balance',     cBal    + 3, yy + 6, { width: wBal,    align: 'right' });
+                const headerOptions = { font: 'Helvetica-Bold', fontSize: 7.5, color: '#ffffff', inset: 4 };
+                drawCell('Date', cDate, yy, wDate, 20, headerOptions);
+                drawCell('Description', cDesc, yy, wDesc, 20, headerOptions);
+                drawCell('Reference', cRef, yy, wRef, 20, headerOptions);
+                drawCell('Category', cCat, yy, wCat, 20, headerOptions);
+                drawCell('Debit', cDebit, yy, wDebit, 20, { ...headerOptions, align: 'right' });
+                drawCell('Credit', cCredit, yy, wCredit, 20, { ...headerOptions, align: 'right' });
+                drawCell('Balance', cBal, yy, wBal, 20, { ...headerOptions, align: 'right', inset: 7 });
                 return yy + 20;
             };
 
-            y = drawTableHeader(y);
+            const pageBottom = 790;
+            const closingAndFooterReserve = 18 + 58;
+            const startContinuationPage = () => {
+                doc.fontSize(7).fillColor(grey).font('Helvetica')
+                         .text(`Page ${pageNum}`, L, 805, { width: W, align: 'right' });
+                doc.addPage({ margin: 25 });
+                pageNum += 1;
+                y = 30;
+                doc.fontSize(8).fillColor(grey).font('Helvetica')
+                   .text(`${churchName || 'St. Michael Church'} - Financial Statement (continued)`, L, y, { width: W });
+                y += 14;
+                y = drawTableHeader(y);
+            };
+
+            if (y + 20 + 16 + closingAndFooterReserve > pageBottom) {
+                startContinuationPage();
+            } else {
+                y = drawTableHeader(y);
+            }
 
             // Opening balance row
             doc.rect(L, y, W, 16).fillColor('#eef2f7').fill();
             doc.rect(L, y, W, 16).strokeColor('#c5cae9').lineWidth(0.4).stroke();
-            doc.fontSize(7.5).fillColor(darkBlue).font('Helvetica-Bold');
-            doc.text(startStr,         cDate + 3, y + 4, { width: wDate });
-            doc.text('Opening Balance', cDesc + 3, y + 4, { width: wDesc });
-            ['—','—','—','—'].forEach((v, i) => {
-                const xs = [cRef+3, cCat+3, cDebit+3, cCredit+3];
-                const ws = [wRef, wCat, wDebit, wCredit];
-                const al = i >= 2 ? 'right' : 'left';
-                doc.text(v, xs[i], y + 4, { width: ws[i], align: al });
-            });
-            doc.text(fmt$(openingBalance), cBal + 3, y + 4, { width: wBal, align: 'right' });
+            const balanceRowOptions = { font: 'Helvetica-Bold', fontSize: 7.5, color: darkBlue };
+            drawCell(startStr, cDate, y, wDate, 16, balanceRowOptions);
+            drawCell('Opening Balance', cDesc, y, wDesc, 16, balanceRowOptions);
+            drawCell('-', cRef, y, wRef, 16, balanceRowOptions);
+            drawCell('-', cCat, y, wCat, 16, balanceRowOptions);
+            drawCell('-', cDebit, y, wDebit, 16, { ...balanceRowOptions, align: 'right' });
+            drawCell('-', cCredit, y, wCredit, 16, { ...balanceRowOptions, align: 'right' });
+            drawCell(fmt$(openingBalance), cBal, y, wBal, 16, { ...balanceRowOptions, align: 'right', inset: 7 });
             y += 16;
 
             // Transactions
-            let runBal = Number(openingBalance || 0);
-            (transactions || []).forEach((tx, i) => {
+            let runBalCents = toCents(openingBalance || 0);
+            sortedTransactions.forEach((tx, i) => {
                 const ROW = 16;
-                if (y + ROW > 800) {
-                    // Page number on current page
-                    doc.fontSize(7).fillColor(grey).font('Helvetica')
-                       .text(`Page ${pageNum}`, L, 820, { width: W, align: 'right' });
-                    doc.addPage({ margin: 25 });
-                    pageNum++;
-                    y = 30;
-                    doc.fontSize(8).fillColor(grey).font('Helvetica')
-                       .text(`${churchName || 'St. Michael Church'}  —  Financial Statement (continued)`,
-                             L, y, { width: W });
-                    y += 14;
-                    y = drawTableHeader(y);
-                }
+                if (y + ROW + closingAndFooterReserve > pageBottom) startContinuationPage();
 
                 const bg = i % 2 === 0 ? '#ffffff' : lightGrey;
                 doc.rect(L, y, W, ROW).fillColor(bg).fill();
@@ -1229,43 +1289,48 @@ class PDFGenerator {
                         ? `${tx.payee.memberId.firstName || ''} ${tx.payee.memberId.lastName || ''}`.trim()
                         : null);
                 const rawDesc = tx.description || 'No description';
-                const desc    = (payeeName ? `${rawDesc} — ${payeeName}` : rawDesc).substring(0, 48);
-                const ref     = (tx.reference || '—').substring(0, 16);
-                const cat     = (tx.category  || '—').substring(0, 18);
+                const desc    = payeeName ? `${rawDesc} - ${payeeName}` : rawDesc;
+                const ref     = tx.reference || '-';
+                const cat     = tx.category || '-';
 
-                let debit = '—', credit = '—';
-                if (tx.type === 'expense') { debit  = Number(tx.amount).toFixed(2); runBal -= Number(tx.amount); }
-                else                       { credit = Number(tx.amount).toFixed(2); runBal += Number(tx.amount); }
+                let debit = '-', credit = '-';
+                const amountCents = toCents(tx.amount);
+                if (tx.type === 'expense') { debit = centsToAmount(amountCents).toFixed(2); runBalCents -= amountCents; }
+                else { credit = centsToAmount(amountCents).toFixed(2); runBalCents += amountCents; }
 
-                doc.fontSize(7.5).fillColor(dark).font('Helvetica');
-                doc.text(fmtD(tx.date), cDate + 3, y + 4, { width: wDate });
-                doc.text(desc,           cDesc + 3, y + 4, { width: wDesc });
-                doc.text(ref,            cRef  + 3, y + 4, { width: wRef  });
-                doc.text(cat,            cCat  + 3, y + 4, { width: wCat  });
-                doc.font('Helvetica-Bold');
-                if (debit  !== '—') doc.fillColor(red)  .text(debit,  cDebit  + 3, y + 4, { width: wDebit,  align: 'right' });
-                else                doc.fillColor(grey)  .text('—',    cDebit  + 3, y + 4, { width: wDebit,  align: 'right' });
-                if (credit !== '—') doc.fillColor(green).text(credit, cCredit + 3, y + 4, { width: wCredit, align: 'right' });
-                else                doc.fillColor(grey)  .text('—',    cCredit + 3, y + 4, { width: wCredit, align: 'right' });
-                doc.fillColor(dark).text(runBal.toFixed(2), cBal + 3, y + 4, { width: wBal, align: 'right' });
+                const cellOptions = { fontSize: 7.5 };
+                drawCell(fmtD(tx.date), cDate, y, wDate, ROW, cellOptions);
+                drawCell(desc, cDesc, y, wDesc, ROW, cellOptions);
+                drawCell(ref, cRef, y, wRef, ROW, cellOptions);
+                drawCell(cat, cCat, y, wCat, ROW, cellOptions);
+                drawCell(debit, cDebit, y, wDebit, ROW, { ...cellOptions, color: debit === '-' ? grey : red, font: 'Helvetica-Bold', align: 'right' });
+                drawCell(credit, cCredit, y, wCredit, ROW, { ...cellOptions, color: credit === '-' ? grey : green, font: 'Helvetica-Bold', align: 'right' });
+                drawCell(fmt$(centsToAmount(runBalCents)), cBal, y, wBal, ROW, { ...cellOptions, color: dark, font: 'Helvetica-Bold', align: 'right', inset: 7 });
 
                 y += ROW;
             });
 
             // Closing balance row
+            if (y + 18 + 52 > pageBottom) startContinuationPage();
             doc.rect(L, y, W, 18).fillColor('#eef2f7').fill();
             doc.rect(L, y, W, 18).strokeColor('#c5cae9').lineWidth(0.5).stroke();
-            doc.fontSize(7.5).fillColor(darkBlue).font('Helvetica-Bold');
-            doc.text(endStr,            cDate + 3, y + 5, { width: wDate });
-            doc.text('Closing Balance', cDesc + 3, y + 5, { width: wDesc });
-            doc.text('—', cRef + 3, y + 5, { width: wRef });
-            doc.text('—', cCat + 3, y + 5, { width: wCat });
-            doc.text('—', cDebit  + 3, y + 5, { width: wDebit,  align: 'right' });
-            doc.text('—', cCredit + 3, y + 5, { width: wCredit, align: 'right' });
-            doc.fillColor(darkBlue).text(fmt$(closingBalance), cBal + 3, y + 5, { width: wBal, align: 'right' });
+            drawCell(endStr, cDate, y, wDate, 18, balanceRowOptions);
+            drawCell('Closing Balance', cDesc, y, wDesc, 18, balanceRowOptions);
+            drawCell('-', cRef, y, wRef, 18, balanceRowOptions);
+            drawCell('-', cCat, y, wCat, 18, balanceRowOptions);
+            drawCell('-', cDebit, y, wDebit, 18, { ...balanceRowOptions, align: 'right' });
+            drawCell('-', cCredit, y, wCredit, 18, { ...balanceRowOptions, align: 'right' });
+            drawCell(fmt$(closingBalance), cBal, y, wBal, 18, { ...balanceRowOptions, align: 'right', inset: 7 });
             y += 26;
 
             // ── Footer ────────────────────────────────────────────────────
+            if (y + 48 > pageBottom) {
+                doc.fontSize(7).fillColor(grey).font('Helvetica')
+                         .text(`Page ${pageNum}`, L, 805, { width: W, align: 'right' });
+                doc.addPage({ margin: 25 });
+                pageNum += 1;
+                y = 30;
+            }
             doc.moveTo(L, y).lineTo(R, y).strokeColor('#dddddd').lineWidth(1).stroke();
             y += 10;
             const now = new Date();
@@ -1301,6 +1366,7 @@ class PDFGenerator {
                 console.log(`✅ pdfkit bank statement generated (${buffer.length} bytes)`);
                 return buffer;
             } catch (pdfkitError) {
+                if (pdfkitError.code === 'STATEMENT_VALIDATION_ERROR') throw pdfkitError;
                 console.warn('⚠️ pdfkit bank statement failed, falling back to Puppeteer:', pdfkitError.message);
             }
         }

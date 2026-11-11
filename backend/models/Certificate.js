@@ -138,6 +138,48 @@ const CertificateSchema = new mongoose.Schema({
       name:      { type: String, trim: true },
       title:     { type: String, trim: true }, // "Fr.", "Abune", etc.
       signature: String // "Signed" or signature image path
+    },
+    catechism: {
+      completed: { type: Boolean, default: false },
+      completedAt: Date
+    },
+    translations: {
+      english: {
+        child: {
+          fullName: { type: String, trim: true },
+          baptismName: { type: String, trim: true },
+          birthPlace: { type: String, trim: true },
+          nationality: { type: String, trim: true }
+        },
+        parents: {
+          fatherName: { type: String, trim: true },
+          motherName: { type: String, trim: true }
+        },
+        godparents: {
+          name: { type: String, trim: true }
+        },
+        confessionFather: {
+          name: { type: String, trim: true }
+        }
+      },
+      tigrinya: {
+        child: {
+          fullName: { type: String, trim: true },
+          baptismName: { type: String, trim: true },
+          birthPlace: { type: String, trim: true },
+          nationality: { type: String, trim: true }
+        },
+        parents: {
+          fatherName: { type: String, trim: true },
+          motherName: { type: String, trim: true }
+        },
+        godparents: {
+          name: { type: String, trim: true }
+        },
+        confessionFather: {
+          name: { type: String, trim: true }
+        }
+      }
     }
   },
 

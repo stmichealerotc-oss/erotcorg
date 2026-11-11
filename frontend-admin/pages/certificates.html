@@ -39,12 +39,12 @@
     <select id="cert-filter-type" onchange="Certificates.load()"
       style="padding:7px 10px;border:1px solid #ddd;border-radius:6px;font-size:.85rem;">
       <option value="">All Types</option>
-      <option value="baptism">✝ Baptism</option>
-      <option value="marriage">💍 Marriage</option>
-      <option value="membership">🏛 Membership</option>
-      <option value="chrismation">🕊 Chrismation</option>
-      <option value="death">🕯 Memorial</option>
-      <option value="other">📄 Other</option>
+      <option value="baptism">Baptism</option>
+      <option value="marriage">Marriage</option>
+      <option value="membership">Membership</option>
+      <option value="chrismation">Chrismation</option>
+      <option value="death">Memorial</option>
+      <option value="other">Other</option>
     </select>
     <select id="cert-filter-status" onchange="Certificates.load()"
       style="padding:7px 10px;border:1px solid #ddd;border-radius:6px;font-size:.85rem;">
@@ -97,7 +97,18 @@
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
 
         <div style="grid-column:1/-1;">
-          <label style="font-size:.82rem;font-weight:600;color:#555;">Certificate Type *</label>
+          <label id="cert-language-label" for="cert-language" style="font-size:.82rem;font-weight:600;color:#555;">Certificate language</label>
+          <select id="cert-language" onchange="Certificates.onLanguageChange()"
+            style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;">
+            <option value="english">English</option>
+            <option value="tigrinya">Tigrinya / ትግርኛ</option>
+            <option value="bilingual" selected>Bilingual / ክልቲኡ</option>
+          </select>
+          <small id="cert-language-help" style="display:block;color:#777;margin-top:4px;">Choose the certificate output language.</small>
+        </div>
+
+        <div style="grid-column:1/-1;">
+          <label id="cert-type-label" for="cert-type" style="font-size:.82rem;font-weight:600;color:#555;">Certificate Type *</label>
           <select id="cert-type" onchange="Certificates.onTypeChange()"
             style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;">
             <option value="">Select type…</option>
@@ -111,7 +122,7 @@
         </div>
 
         <div style="grid-column:1/-1;">
-          <label style="font-size:.82rem;font-weight:600;color:#555;">Primary Member *</label>
+          <label id="cert-primary-member-label" for="cert-member-search" style="font-size:.82rem;font-weight:600;color:#555;">Primary Member *</label>
           <div style="position:relative;margin-top:4px;">
             <input id="cert-member-search" type="text" placeholder="Search member…"
               style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;box-sizing:border-box;"
@@ -122,7 +133,7 @@
         </div>
 
         <div id="cert-secondary-member-row" style="grid-column:1/-1;display:none;">
-          <label style="font-size:.82rem;font-weight:600;color:#555;">Spouse (Second Member)</label>
+          <label id="cert-secondary-member-label" for="cert-member2-search" style="font-size:.82rem;font-weight:600;color:#555;">Spouse (Second Member)</label>
           <div style="position:relative;margin-top:4px;">
             <input id="cert-member2-search" type="text" placeholder="Search spouse member…"
               style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;box-sizing:border-box;"
@@ -133,13 +144,13 @@
         </div>
 
         <div>
-          <label style="font-size:.82rem;font-weight:600;color:#555;">Event Date *</label>
+          <label id="cert-event-date-label" for="cert-event-date" style="font-size:.82rem;font-weight:600;color:#555;">Event Date *</label>
           <input id="cert-event-date" type="date"
             style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
         </div>
 
-        <div>
-          <label style="font-size:.82rem;font-weight:600;color:#555;">Officiant</label>
+        <div id="cert-officiant-row">
+          <label id="cert-officiant-label" for="cert-officiant" style="font-size:.82rem;font-weight:600;color:#555;">Officiant</label>
           <input id="cert-officiant" type="text" placeholder="Priest / officiant name"
             style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
         </div>
@@ -150,22 +161,104 @@
             style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
         </div>
 
-        <div style="grid-column:1/-1;">
-          <label style="font-size:.82rem;font-weight:600;color:#555;">Witnesses</label>
+        <div id="cert-witnesses-row" style="grid-column:1/-1;">
+          <label id="cert-witnesses-label" style="font-size:.82rem;font-weight:600;color:#555;">Witnesses</label>
           <input id="cert-witnesses" type="text" placeholder="Comma-separated names"
             style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
         </div>
 
-        <div style="grid-column:1/-1;">
-          <label style="font-size:.82rem;font-weight:600;color:#555;">Notes</label>
+        <div id="cert-notes-row" style="grid-column:1/-1;">
+          <label id="cert-notes-label" style="font-size:.82rem;font-weight:600;color:#555;">Notes</label>
           <textarea id="cert-notes" rows="2"
             style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;resize:vertical;"></textarea>
         </div>
 
-        <div>
-          <label style="font-size:.82rem;font-weight:600;color:#555;">Fee ($)</label>
+        <div id="cert-fee-row">
+          <label id="cert-fee-label" style="font-size:.82rem;font-weight:600;color:#555;">Fee ($)</label>
           <input id="cert-fee" type="number" min="0" step="0.01" value="0"
             style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+        </div>
+
+        <div id="cert-baptism-details" style="grid-column:1/-1;display:none;border:1px solid #e5e7eb;border-radius:8px;padding:14px;background:#fafafa;">
+          <h4 id="cert-baptism-heading" style="margin:0 0 10px;color:#2c3e50;">Baptism Details</h4>
+          <div id="cert-entry-language-row" style="margin-bottom:10px;">
+            <label id="cert-entry-language-label" for="cert-entry-language" style="font-size:.82rem;font-weight:600;color:#555;">Enter values in</label>
+            <select id="cert-entry-language" onchange="Certificates.onEntryLanguageChange()"
+              style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;">
+              <option value="english">English</option>
+              <option value="tigrinya">Tigrinya / ትግርኛ</option>
+            </select>
+            <small id="cert-entry-language-help" style="display:block;color:#777;margin-top:4px;">Each language is saved separately.</small>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div style="grid-column:1/-1;">
+              <label id="cert-baptism-name-label" for="cert-baptism-name" style="font-size:.82rem;font-weight:600;color:#555;">Name *</label>
+              <input id="cert-baptism-name" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div style="grid-column:1/-1;">
+              <label id="cert-baptismal-name-label" for="cert-baptismal-name" style="font-size:.82rem;font-weight:600;color:#555;">Baptismal Name *</label>
+              <input id="cert-baptismal-name" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div>
+              <label id="cert-dob-label" for="cert-dob" style="font-size:.82rem;font-weight:600;color:#555;">Date of Birth *</label>
+              <input id="cert-dob" type="date" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div>
+              <label id="cert-birthplace-label" for="cert-birthplace" style="font-size:.82rem;font-weight:600;color:#555;">Place of Birth *</label>
+              <input id="cert-birthplace" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div style="grid-column:1/-1;">
+              <label id="cert-nationality-label" for="cert-nationality" style="font-size:.82rem;font-weight:600;color:#555;">Nationality *</label>
+              <input id="cert-nationality" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div>
+              <label id="cert-father-name-label" for="cert-father-name" style="font-size:.82rem;font-weight:600;color:#555;">Father’s Name *</label>
+              <input id="cert-father-name" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div>
+              <label id="cert-mother-name-label" for="cert-mother-name" style="font-size:.82rem;font-weight:600;color:#555;">Mother’s Name *</label>
+              <input id="cert-mother-name" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div style="grid-column:1/-1;">
+              <label id="cert-godparent-name-label" for="cert-godparent-name" style="font-size:.82rem;font-weight:600;color:#555;">Godfather or Godmother Name *</label>
+              <input id="cert-godparent-name" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div style="grid-column:1/-1;">
+              <label id="cert-confession-priest-label" for="cert-confession-priest" style="font-size:.82rem;font-weight:600;color:#555;">Confession Priest *</label>
+              <input id="cert-confession-priest" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+          </div>
+        </div>
+
+        <div id="cert-marriage-details" style="grid-column:1/-1;display:none;border:1px solid #e5e7eb;border-radius:8px;padding:14px;background:#fafafa;">
+          <h4 id="cert-marriage-heading" style="margin:0 0 10px;color:#2c3e50;">Marriage Details</h4>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div>
+              <label id="cert-groom-label" for="cert-groom-baptism-cert" style="font-size:.82rem;font-weight:600;color:#555;">Groom Baptism Certificate Number *</label>
+              <div id="cert-groom-member" style="font-size:.82rem;color:#666;margin-top:4px;">Select the first member above</div>
+              <input id="cert-groom-baptism-cert" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div>
+              <label id="cert-bride-label" for="cert-bride-baptism-cert" style="font-size:.82rem;font-weight:600;color:#555;">Bride Baptism Certificate Number *</label>
+              <div id="cert-bride-member" style="font-size:.82rem;color:#666;margin-top:4px;">Select the second member above</div>
+              <input id="cert-bride-baptism-cert" type="text" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div style="grid-column:1/-1;">
+              <label id="cert-banns-heading" style="font-size:.82rem;font-weight:600;color:#555;">Marriage banns (three dates required)</label>
+            </div>
+            <div>
+              <label id="cert-banns-1-label" for="cert-banns-1" style="font-size:.82rem;color:#555;">Banns Date 1 *</label>
+              <input id="cert-banns-1" type="date" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div>
+              <label id="cert-banns-2-label" for="cert-banns-2" style="font-size:.82rem;color:#555;">Banns Date 2 *</label>
+              <input id="cert-banns-2" type="date" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+            <div>
+              <label id="cert-banns-3-label" for="cert-banns-3" style="font-size:.82rem;color:#555;">Banns Date 3 *</label>
+              <input id="cert-banns-3" type="date" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;margin-top:4px;box-sizing:border-box;" />
+            </div>
+          </div>
         </div>
 
       </div>
@@ -174,7 +267,7 @@
     </div>
 
     <div style="padding:12px 20px;border-top:1px solid #eee;display:flex;justify-content:flex-end;gap:10px;flex-shrink:0;background:#fafafa;">
-      <button onclick="Certificates.closeModal()" class="btn btn-secondary">Cancel</button>
+      <button id="cert-cancel-btn" onclick="Certificates.closeModal()" class="btn btn-secondary">Cancel</button>
       <button onclick="Certificates.save()" class="btn btn-primary" id="cert-save-btn">
         <i class="fas fa-save"></i> Save Certificate
       </button>

@@ -2,7 +2,8 @@ const express = require('express');
 const router = express.Router();
 const Notification = require('../models/Notification');
 const Member = require('../models/Member');
-const { authenticateToken, authorizeRoles } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
+const { authorizeModulePermission } = require('../middleware/modulePermissions');
 
 // Dynamic import for expo-server-sdk (ES module)
 let Expo;
@@ -78,7 +79,7 @@ router.post('/register-token', async (req, res) => {
 });
 
 // POST /api/notifications/send - Send notification (admin only)
-router.post('/send', authorizeRoles('super-admin', 'admin'), async (req, res) => {
+router.post('/send', authorizeModulePermission('notifications', 'create'), async (req, res) => {
   try {
     const { type, title, body, recipients, data, priority } = req.body;
     const sentBy = req.user.id;
@@ -98,10 +99,7 @@ router.post('/send', authorizeRoles('super-admin', 'admin'), async (req, res) =>
     // Get recipient members
     let memberList;
     if (recipients === 'all') {
-      // Send to all active members
-      memberList = await Member.find({
-        status: 'active'
-      });
+      memberList = await Member.find({});
     } else if (recipients === 'active') {
       // Send to all active members
       memberList = await Member.find({
@@ -292,7 +290,7 @@ router.post('/send', authorizeRoles('super-admin', 'admin'), async (req, res) =>
 });
 
 // POST /api/notifications/send-payment-reminders - Send payment reminders (admin only)
-router.post('/send-payment-reminders', authorizeRoles('super-admin', 'admin', 'accountant'), async (req, res) => {
+router.post('/send-payment-reminders', authorizeModulePermission('notifications', 'create'), async (req, res) => {
   try {
     const { month } = req.body; // Format: "2026-02"
     
@@ -332,8 +330,32 @@ router.post('/send-payment-reminders', authorizeRoles('super-admin', 'admin', 'a
   }
 });
 
+// GET /api/notifications/mine - Get notifications delivered to the signed-in member
+router.get('/mine', async (req, res) => {
+  try {
+    const { limit = 50 } = req.query;
+    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100);
+    const notifications = await Notification.find({
+      recipients: {
+        $elemMatch: {
+          memberId: req.user.id,
+          status: { $in: ['sent', 'delivered'] }
+        }
+      }
+    })
+      .sort({ _id: -1 })
+      .limit(parsedLimit)
+      .select('type title body data priority sentAt createdAt');
+
+    res.json({ success: true, notifications });
+  } catch (error) {
+    console.error('❌ Error fetching member notifications:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch notifications' });
+  }
+});
+
 // GET /api/notifications/history - Get notification history (admin only)
-router.get('/history', authorizeRoles('super-admin', 'admin'), async (req, res) => {
+router.get('/history', authorizeModulePermission('notifications', 'view'), async (req, res) => {
   try {
     const { page = 1, limit = 20, type } = req.query;
     

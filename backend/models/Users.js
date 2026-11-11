@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true },
   permissions: [String],
+  modulePermissions: { type: mongoose.Schema.Types.Mixed },
   isActive: { type: Boolean, default: true },
   lastLogin: { type: Date },
   lastActivity: { type: Date },

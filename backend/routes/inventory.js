@@ -2,13 +2,10 @@
 const express = require('express');
 const router = express.Router();
 const InventoryItem = require('../models/InventoryItem');
-const { authenticateToken, authorizeRoles } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
 // Apply authentication to all inventory routes
 router.use(authenticateToken);
-
-// Only admin, accountant, and holder-of-goods can access inventory
-router.use(authorizeRoles('super-admin', 'admin', 'accountant', 'holder-of-goods'));
 
 // Debug middleware for this router
 router.use((req, res, next) => {

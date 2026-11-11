@@ -10,6 +10,13 @@ function loadNotifications() {
 
 function initializeNotificationsPage() {
     console.log('📢 Initializing notifications page...');
+
+    const canCreateNotifications = window.authSystem?.hasModulePermission('notifications', 'create');
+    const composerForm = document.getElementById('notificationForm');
+    const notificationComposer = composerForm?.closest('.card');
+    if (notificationComposer && canCreateNotifications === false) {
+        notificationComposer.hidden = true;
+    }
     
     const API_BASE_URL = window.Config ? window.Config.getApiBaseUrl() : 'https://cms-system-czggf5bjhxgkacat.australiaeast-01.azurewebsites.net/api';
     console.log('🌐 API URL:', API_BASE_URL);
@@ -173,30 +180,6 @@ function initializeNotificationsPage() {
         });
     }
 
-    // Toggle schedule options
-    const scheduleCheckbox = document.getElementById('scheduleForLater');
-    if (scheduleCheckbox) {
-        scheduleCheckbox.addEventListener('change', (e) => {
-            const scheduleGroup = document.getElementById('scheduleGroup');
-            if (scheduleGroup) {
-                const isChecked = e.target.checked;
-                scheduleGroup.style.display = isChecked ? 'block' : 'none';
-                console.log(`⏰ Schedule for later: ${isChecked ? 'enabled' : 'disabled'}`);
-                
-                // Set minimum datetime to now
-                if (isChecked) {
-                    const scheduledTimeInput = document.getElementById('scheduledTime');
-                    if (scheduledTimeInput) {
-                        const now = new Date();
-                        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-                        scheduledTimeInput.min = now.toISOString().slice(0, 16);
-                        console.log('⏰ Minimum datetime set to:', scheduledTimeInput.min);
-                    }
-                }
-            }
-        });
-    }
-
     // Send notification
     const notificationForm = document.getElementById('notificationForm');
     if (notificationForm) {
@@ -210,7 +193,6 @@ function initializeNotificationsPage() {
             const type = document.getElementById('type').value;
             const priority = document.getElementById('priority').value;
             const audience = document.getElementById('audience').value;
-            const scheduleForLater = document.getElementById('scheduleForLater').checked;
             
             console.log('Form values:', { title, message, type, priority, audience });
             
@@ -251,16 +233,6 @@ function initializeNotificationsPage() {
             } else {
                 payload.recipients = 'all'; // Send to all members
                 console.log('📤 Sending to all members');
-            }
-
-            // Schedule if needed
-            if (scheduleForLater) {
-                const scheduledTime = document.getElementById('scheduledTime').value;
-                if (!scheduledTime) {
-                    alert('Please select a date and time for scheduling');
-                    return;
-                }
-                payload.scheduledTime = scheduledTime;
             }
 
             const submitBtn = e.target.querySelector('button[type="submit"]');
@@ -421,4 +393,3 @@ function initializeNotificationsPage() {
 window.loadNotifications = loadNotifications;
 
 console.log('📢 Notifications module ready');
-

@@ -2,6 +2,7 @@
     class TaskManagementPage {
         constructor() {
             this.tasks = [];
+            this.assignees = [];
             this.currentEditId = null;
             this.currentDetailTask = null;
             this.currentAttachments = [];
@@ -23,11 +24,36 @@
 
         async init() {
             console.log("🧪 Simple Task Management loaded at", new Date().toISOString());
-            await this.loadTasks();
+            await Promise.all([this.loadTasks(), this.loadAssignees()]);
             if (!this._pageRoot) return; // navigated away during load
             
+            this.populateAssigneeOptions();
             this.setupEventListeners();
             this.renderTable();
+        }
+
+        async loadAssignees() {
+            try {
+                const result = await API.get('/tasks/assignees');
+                this.assignees = Array.isArray(result.assignees) ? result.assignees : [];
+            } catch (error) {
+                console.warn('Could not load committee task assignees:', error);
+                this.assignees = [];
+            }
+        }
+
+        populateAssigneeOptions() {
+            const select = document.getElementById('taskAssignee');
+            if (!select) return;
+
+            this.assignees.forEach(person => {
+                const option = document.createElement('option');
+                option.value = person.email;
+                option.textContent = `${person.name} · ${person.role.replace(/-/g, ' ')}`;
+                option.dataset.name = person.name;
+                option.dataset.email = person.email;
+                select.appendChild(option);
+            });
         }
 
         setupEventListeners() {
@@ -220,7 +246,11 @@
                     this.renderTable();
                     this.updateStats();
                     this.closeModal();
-                    this.showNotification("✅ Task created successfully!");
+                    const emailNotice = this.getAssignmentEmailNotice(newTask);
+                    this.showNotification(
+                        emailNotice || "✅ Task created successfully!",
+                        newTask.assignmentEmailStatus === 'failed' || newTask.assignmentEmailStatus === 'not-sent' ? "error" : "success"
+                    );
                     
                     // Redirect to dashboard after successful task creation
                     setTimeout(() => {
@@ -253,7 +283,11 @@
                     this.renderTable();
                     this.updateStats();
                     this.closeModal();
-                    this.showNotification("✅ Task updated successfully!");
+                    const emailNotice = this.getAssignmentEmailNotice(updated);
+                    this.showNotification(
+                        emailNotice || "✅ Task updated successfully!",
+                        updated.assignmentEmailStatus === 'failed' || updated.assignmentEmailStatus === 'not-sent' ? "error" : "success"
+                    );
                     
                     // Redirect to dashboard after successful task update
                     setTimeout(() => {
@@ -291,10 +325,13 @@
 
         /** Helper: Collect form data */
         getFormData() {
+            const assigneeSelect = document.getElementById("taskAssignee");
+            const selectedAssignee = assigneeSelect?.selectedOptions?.[0];
             const formData = {
                 title: this.getFieldValue("taskTitle"),
                 description: this.getFieldValue("taskDescription"),
-                assignee: this.getFieldValue("taskAssignee"),
+                assignee: selectedAssignee?.dataset.name || this.getFieldValue("taskAssignee"),
+                assigneeEmail: selectedAssignee?.dataset.email || '',
                 category: this.getFieldValue("taskCategory"),
                 priority: this.getFieldValue("taskPriority") || "medium",
                 status: this.getFieldValue("taskStatus") || "not-started",
@@ -305,6 +342,19 @@
             
             console.log('📋 Form data collected:', formData); // Debug log
             return formData;
+        }
+
+        getAssignmentEmailNotice(task) {
+            if (task.assignmentEmailStatus === 'failed') {
+                return "Task saved, but the assignment email could not be sent.";
+            }
+            if (task.assignmentEmailStatus === 'not-sent') {
+                return "Task saved, but no unique active committee account matched the assignee, so no email was sent.";
+            }
+            if (task.assignmentEmailStatus === 'sent') {
+                return "✅ Task saved and assignment email sent.";
+            }
+            return '';
         }
 
         getFieldValue(id) {
@@ -512,7 +562,7 @@
             // Fill form fields
             this.setFieldValue("taskTitle", task.title || "");
             this.setFieldValue("taskDescription", task.description || "");
-            this.setFieldValue("taskAssignee", task.assignee || "");
+            this.setFieldValue("taskAssignee", task.assigneeEmail || task.assignee || "");
             this.setFieldValue("taskCategory", task.category || "");
             this.setFieldValue("taskPriority", task.priority || "medium");
             this.setFieldValue("taskStatus", task.status || "not-started");

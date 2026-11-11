@@ -223,6 +223,26 @@ class MainApp {
         if (this.isInitializing) {
             return;
         }
+
+        const pageModules = {
+            dashboard: 'dashboard',
+            members: 'members',
+            memberProfile: 'members',
+            accounting: 'accounting',
+            notifications: 'notifications',
+            inventory: 'inventory',
+            reports: 'reports',
+            taskmanagement: 'tasks',
+            userManagement: 'user-management',
+            documents: 'documents',
+            certificates: 'certificates',
+            'financailreo2018-2025': 'reports',
+        };
+        const module = pageModules[page];
+        if (module && window.authSystem?.hasModulePermission(module, 'view') === false) {
+            console.warn(`Navigation denied: missing view permission for ${module}`);
+            return;
+        }
         
         try {
             // Load required modules for the page

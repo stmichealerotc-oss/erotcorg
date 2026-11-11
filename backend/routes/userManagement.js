@@ -2,8 +2,9 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const User = require('../models/Users');
-const { authenticateToken, authorizeRoles, readOnlyAccess, writeAccess } = require('../middleware/auth');
+const { authenticateToken, authorizeRoles } = require('../middleware/auth');
 const emailService = require('../utils/emailService');
+const { MODULES, ACTIONS, getDefaultModulePermissions, normalizeModulePermissions } = require('../middleware/modulePermissions');
 
 // Apply authentication to all user management routes
 router.use(authenticateToken);
@@ -128,7 +129,8 @@ router.post('/', async (req, res) => {
             emailVerified: false,
             requiresEmailVerification: true,
             createdBy: req.user._id,
-            permissions: getPermissionsByRole(role)
+            permissions: getPermissionsByRole(role),
+            modulePermissions: normalizeModulePermissions(req.body.modulePermissions, role)
         };
         
         const newUser = new User(userData);
@@ -169,7 +171,7 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const { name, email, role, accountStatus, isActive } = req.body;
+        const { name, email, role, accountStatus, isActive, modulePermissions } = req.body;
         
         const user = await User.findById(id);
         if (!user) {
@@ -189,6 +191,12 @@ router.put('/:id', async (req, res) => {
         if (role) {
             updateData.role = role;
             updateData.permissions = getPermissionsByRole(role);
+        }
+        if (modulePermissions !== undefined || role) {
+            updateData.modulePermissions = normalizeModulePermissions(
+                modulePermissions,
+                role || user.role
+            );
         }
         if (accountStatus) updateData.accountStatus = accountStatus;
         if (isActive !== undefined) updateData.isActive = isActive;
@@ -329,5 +337,19 @@ function getPermissionsByRole(role) {
     
     return rolePermissions[role] || ['dashboard'];
 }
+
+router.get('/permission-options', (req, res) => {
+    res.json({
+        modules: MODULES.filter(module => module !== 'user-management').map(module => ({
+            id: module,
+            label: module.replace(/([A-Z])/g, ' $1').replace(/-/g, ' ').replace(/\b\w/g, char => char.toUpperCase()),
+        })),
+        actions: ACTIONS,
+        defaults: Object.fromEntries([
+            'super-admin', 'admin', 'chairperson', 'secretary', 'accountant',
+            'holder-of-goods', 'community-coordinator', 'member', 'visitor',
+        ].map(role => [role, getDefaultModulePermissions(role)])),
+    });
+});
 
 module.exports = router;

@@ -5,7 +5,7 @@ const MemberContribution = require('../models/MemberContribution');
 const Member = require('../models/Member');
 const Transaction = require('../models/Transaction');
 const InventoryItem = require('../models/InventoryItem');
-const { authenticateToken, committeeOnly } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
 // Parse DD/MM/YYYY and ISO/standard date strings only.
 // The app must use day-first dates consistently; MM/DD/YYYY is rejected to avoid ambiguity.
@@ -94,7 +94,6 @@ function parseContributionDate(value) {
 
 // Apply authentication to all routes
 router.use(authenticateToken);
-router.use(committeeOnly);
 
 // Category definitions for frontend
 const CATEGORIES = {

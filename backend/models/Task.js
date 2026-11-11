@@ -37,6 +37,7 @@ const taskSchema = new mongoose.Schema({
     
     // Assignment and ownership
     assignee: { type: String },
+    assigneeEmail: { type: String, lowercase: true, trim: true },
     creator: { type: String, required: true },
     watchers: [{ type: String }], // Users watching this task
     
@@ -69,6 +70,7 @@ const taskSchema = new mongoose.Schema({
     attachments: [{
         name: { type: String, required: true },
         url: { type: String, required: true },
+        blobPath: { type: String },
         type: { type: String }, // file type
         size: { type: Number }, // file size in bytes
         uploadedBy: { type: String },

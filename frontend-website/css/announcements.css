@@ -1,0 +1,154 @@
+/* announcements.css - Date-aware announcement card on the home page */
+
+#announcement-card {
+  position: relative;
+}
+
+/* Featured badge for time-sensitive announcements */
+.announcement-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #c9a227, #8a6d1f);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.announcement-badge i {
+  font-size: 0.7rem;
+}
+
+/* Issuing church line under the heading */
+.announcement-org {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #6b4f1a;
+  margin: -2px 0 10px;
+  letter-spacing: 0.01em;
+}
+
+/* Date + venue rows */
+.announcement-where {
+  margin: 6px 0 12px;
+}
+
+.announcement-where-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.95rem;
+  color: #2c3e50;
+  margin-bottom: 4px;
+}
+
+.announcement-where-row i {
+  color: #8a6d1f;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.announcement-intro {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+/* Compact schedule list */
+.announcement-schedule {
+  border-left: 3px solid #c9a227;
+  border-radius: 4px;
+  background: #faf7ee;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+
+.announcement-schedule-item {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: 0.9rem;
+}
+
+.announcement-schedule-item + .announcement-schedule-item {
+  border-top: 1px dashed #e6dcc4;
+}
+
+.announcement-time {
+  font-weight: 600;
+  color: #6b4f1a;
+  white-space: nowrap;
+  min-width: 64px;
+}
+
+.announcement-label {
+  color: #2c3e50;
+}
+
+/* Parking note */
+.announcement-parking {
+  font-size: 0.88rem;
+  color: #555;
+  background: #f4f6f9;
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.announcement-parking-row,
+.announcement-parking-addr {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.announcement-parking-row i,
+.announcement-parking-addr i {
+  color: #3b6ea5;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.announcement-parking-addr {
+  margin-top: 5px;
+  font-size: 0.86rem;
+}
+
+.announcement-map-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #3b6ea5;
+  text-decoration: none;
+}
+
+.announcement-map-link:hover {
+  text-decoration: underline;
+}
+
+/* Scripture verse */
+.announcement-verse {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid #8a6d1f;
+  background: #faf7ee;
+  font-style: italic;
+  font-size: 0.9rem;
+  color: #4a3f2a;
+  border-radius: 0 4px 4px 0;
+}
+
+/* Call-to-action button */
+.announcement-read-more {
+  width: 100%;
+  justify-content: center;
+}

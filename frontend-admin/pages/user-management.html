@@ -1,3 +1,13 @@
+<style>
+    .permissions-editor { margin-top: 20px; border-top: 1px solid #e5e7eb; padding-top: 16px; }
+    .permissions-editor h4 { margin: 0 0 6px; }
+    .permissions-table-wrap { overflow-x: auto; margin-top: 12px; }
+    .permissions-table { width: 100%; border-collapse: collapse; min-width: 520px; }
+    .permissions-table th, .permissions-table td { border-bottom: 1px solid #e5e7eb; padding: 9px 10px; text-align: center; }
+    .permissions-table th:first-child, .permissions-table td:first-child { text-align: left; }
+    .permissions-table input { width: 18px; height: 18px; accent-color: #2563eb; }
+</style>
+
 <div class="user-management-container">
     <div class="page-header">
         <h2><i class="fas fa-users-cog"></i> User Management</h2>
@@ -163,6 +173,26 @@
                         Account is active
                     </label>
                 </div>
+                <section class="permissions-editor" aria-labelledby="permissions-title">
+                    <h4 id="permissions-title">Page & Action Permissions</h4>
+                    <p class="text-muted">Permissions start with the selected role’s defaults and can be customized for this account. View controls page visibility; Create, Edit, and Delete are enforced by the API.</p>
+                    <div class="permissions-table-wrap">
+                        <table class="permissions-table">
+                            <thead>
+                                <tr>
+                                    <th>Page / Module</th>
+                                    <th>View</th>
+                                    <th>Create</th>
+                                    <th>Edit</th>
+                                    <th>Delete</th>
+                                </tr>
+                            </thead>
+                            <tbody id="user-permissions-body">
+                                <tr><td colspan="5">Select a role to configure permissions.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
             </form>
         </div>
         <div class="modal-footer">

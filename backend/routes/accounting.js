@@ -11,7 +11,7 @@ try {
 }
 const moment = require('moment');
 const mongoose = require('mongoose');
-const { authenticateToken, authorizeRoles, adminOnly, readOnlyAccess, writeAccess } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
 function parseDateValue(value) {
   if (!value) return null;
@@ -40,7 +40,7 @@ function parseDateValue(value) {
 router.use(authenticateToken);
 
 // Read-only routes (visitors can view)
-router.get('/', readOnlyAccess, async (req, res) => {
+router.get('/', async (req, res) => {
   try {
     // Development bypass - return mock data
     if (process.env.NODE_ENV === 'development' && process.env.BYPASS_AUTH === 'true') {
@@ -222,7 +222,7 @@ const isValidObjectId = (id) => {
 };
 
 // Write access routes (only admin, accountant, and super-admin)
-router.post('/transaction', authorizeRoles('super-admin', 'admin', 'accountant'), async (req, res) => {
+router.post('/transaction', async (req, res) => {
   try {
     console.log('Received transaction data:', req.body);
     
@@ -324,7 +324,7 @@ router.post('/transaction', authorizeRoles('super-admin', 'admin', 'accountant')
   }
 });
 // Get single transaction
-router.get('/transaction/:id', readOnlyAccess, async (req, res) => {
+router.get('/transaction/:id', async (req, res) => {
   try {
     const transaction = await Transaction.findById(req.params.id)
       .populate('payee.memberId', 'firstName lastName email');
@@ -342,7 +342,7 @@ router.get('/transaction/:id', readOnlyAccess, async (req, res) => {
 
 // In backend/routes/accounting.js - IMPROVED PUT route
 // In backend/routes/accounting.js - IMPROVED member handling
-router.put('/transaction/:id', authorizeRoles('super-admin', 'admin', 'accountant'), async (req, res) => {
+router.put('/transaction/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const updateData = { ...req.body };
@@ -423,7 +423,7 @@ router.put('/transaction/:id', authorizeRoles('super-admin', 'admin', 'accountan
 });
 
 // Delete transaction
-router.delete('/transaction/:id', authorizeRoles('super-admin', 'admin', 'accountant'), async (req, res) => {
+router.delete('/transaction/:id', async (req, res) => {
   try {
     const transaction = await Transaction.findByIdAndDelete(req.params.id);
     
@@ -439,7 +439,7 @@ router.delete('/transaction/:id', authorizeRoles('super-admin', 'admin', 'accoun
 });
 
 // Get transactions for a specific member
-router.get('/member/:memberId', readOnlyAccess, async (req, res) => {
+router.get('/member/:memberId', async (req, res) => {
   try {
     const { dateFrom, dateTo, category } = req.query;
     
@@ -490,7 +490,7 @@ router.get('/member/:memberId', readOnlyAccess, async (req, res) => {
 });
 
 // Test endpoint for debugging
-router.get('/test-email-endpoint', readOnlyAccess, (req, res) => {
+router.get('/test-email-endpoint', (req, res) => {
   res.json({ 
     success: true, 
     message: 'Email endpoint is working',
@@ -499,7 +499,7 @@ router.get('/test-email-endpoint', readOnlyAccess, (req, res) => {
 });
 
 // Send Receipt Email Endpoint (mobile app compatible - auto-detects recipient)
-router.post('/send-receipt/:transactionId', authorizeRoles('super-admin', 'admin', 'accountant'), async (req, res) => {
+router.post('/send-receipt/:transactionId', async (req, res) => {
   console.log('ðŸ“§ Send receipt endpoint called (mobile) with:', req.params.transactionId);
   
   try {
@@ -642,7 +642,7 @@ router.post('/send-receipt/:transactionId', authorizeRoles('super-admin', 'admin
 });
 
 // Send Receipt Email Endpoint (web admin - requires explicit recipient)
-router.post('/send-receipt-email/:transactionId', authorizeRoles('super-admin', 'admin', 'accountant'), async (req, res) => {
+router.post('/send-receipt-email/:transactionId', async (req, res) => {
   console.log('ðŸ“§ Email endpoint called with:', req.params.transactionId);
   console.log('ðŸ“§ Request body:', req.body);
   
@@ -850,7 +850,7 @@ router.post('/send-receipt-email/:transactionId', authorizeRoles('super-admin', 
 });
 
 // Generate PDF Receipt Endpoint (for direct download)
-router.get('/generate-pdf-receipt/:transactionId', readOnlyAccess, async (req, res) => {
+router.get('/generate-pdf-receipt/:transactionId', async (req, res) => {
   try {
     const { transactionId } = req.params;
 
@@ -910,7 +910,7 @@ router.get('/generate-pdf-receipt/:transactionId', readOnlyAccess, async (req, r
 // ======================
 
 // GET generate QR code for a transaction receipt
-router.get('/transactions/:id/qr-code', readOnlyAccess, async (req, res) => {
+router.get('/transactions/:id/qr-code', async (req, res) => {
   try {
     const { id } = req.params;
     const { size } = req.query;

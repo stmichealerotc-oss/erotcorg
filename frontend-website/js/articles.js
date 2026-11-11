@@ -364,7 +364,8 @@ class ArticleSystem {
         return text
             .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
             .replace(/\*(.*?)\*/g, '<em>$1</em>')
-            .replace(/(\w)(\d+)(?=\s|$|\.|\,)/g, '$1<sup class="footnote-ref">$2</sup>'); // Footnotes after words
+            .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>') // Markdown links [text](url)
+            .replace(/([A-Za-z])(\d+)(?=\s|$|\.|\,)/g, '$1<sup class="footnote-ref">$2</sup>'); // Footnotes after words (letter + number), so standalone dates/times are not mangled
     }
 }
 

@@ -9,7 +9,7 @@ try {
   console.warn('⚠️ qrCodeGenerator not available:', e.message);
   QRCodeGenerator = null;
 }
-const { authenticateToken, authorizeRoles, committeeOnly, readOnlyAccess, writeAccess } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
 function parseDateInput(val) {
   if (!val) return null;
@@ -325,7 +325,7 @@ router.put('/update/:token', async (req, res) => {
 });
 
 // Generate new update token for existing member (admin only)
-router.post('/:id/generate-update-token', authenticateToken, writeAccess, async (req, res) => {
+router.post('/:id/generate-update-token', authenticateToken, async (req, res) => {
   try {
     const member = await Member.findById(req.params.id);
     
@@ -385,7 +385,7 @@ router.post('/:id/generate-update-token', authenticateToken, writeAccess, async 
 });
 
 // Send existing update link via email (admin only)
-router.post('/:id/send-update-link-email', authenticateToken, writeAccess, async (req, res) => {
+router.post('/:id/send-update-link-email', authenticateToken, async (req, res) => {
   try {
     const member = await Member.findById(req.params.id);
     
@@ -430,7 +430,7 @@ router.post('/:id/send-update-link-email', authenticateToken, writeAccess, async
 router.use(authenticateToken);
 
 // Read-only routes (visitors can access)
-router.get('/search/:query', readOnlyAccess, async (req, res) => {
+router.get('/search/:query', async (req, res) => {
   try {
     const query = req.params.query.trim();
     console.log(`🔍 Searching for: "${query}"`);
@@ -472,7 +472,7 @@ router.get('/search/:query', readOnlyAccess, async (req, res) => {
   }
 });
 
-router.get('/', readOnlyAccess, async (req, res) => {
+router.get('/', async (req, res) => {
   try {
     // Development bypass - return mock data
     if (process.env.NODE_ENV === 'development' && process.env.BYPASS_AUTH === 'true') {
@@ -547,7 +547,7 @@ router.get('/', readOnlyAccess, async (req, res) => {
 // ======================
 
 // Get all pending members for verification
-router.get('/pending', authenticateToken, readOnlyAccess, async (req, res) => {
+router.get('/pending', authenticateToken, async (req, res) => {
   try {
     // Development bypass - return mock data
     if (process.env.NODE_ENV === 'development' && process.env.BYPASS_AUTH === 'true') {
@@ -588,7 +588,7 @@ router.get('/pending', authenticateToken, readOnlyAccess, async (req, res) => {
 });
 
 // 🔹 Get single member by ID (supports MongoDB _id and display ID)
-router.get('/:id', readOnlyAccess, async (req, res) => {
+router.get('/:id', async (req, res) => {
   try {
     console.log(`🔍 Looking up member: ${req.params.id}`);
     
@@ -623,7 +623,7 @@ router.get('/:id', readOnlyAccess, async (req, res) => {
 });
 
 // 🔹 Get member transactions (UPDATED for new payee structure)
-router.get('/:id/transactions', readOnlyAccess, async (req, res) => {
+router.get('/:id/transactions', async (req, res) => {
   try {
     const transactions = await Transaction.find({ 
       'payee.memberId': req.params.id 
@@ -637,7 +637,7 @@ router.get('/:id/transactions', readOnlyAccess, async (req, res) => {
 });
 
 // 🔹 Get member activity (contributions + other transactions)
-router.get('/:id/activity', readOnlyAccess, async (req, res) => {
+router.get('/:id/activity', async (req, res) => {
   try {
     const { dateFrom, dateTo, category } = req.query;
     
@@ -690,7 +690,7 @@ function generateMemberId() {
 }
 
 // POST /members - Create new member (uses MongoDB _id)
-router.post('/', writeAccess, async (req, res) => {
+router.post('/', async (req, res) => {
   try {
     console.log('📝 Creating new member - Raw request body:', JSON.stringify(req.body, null, 2));
     
@@ -740,7 +740,7 @@ router.post('/', writeAccess, async (req, res) => {
 });
 
 // 🔹 Get member statistics
-router.get('/system/stats', readOnlyAccess, async (req, res) => {
+router.get('/system/stats', async (req, res) => {
   try {
     const totalMembers = await Member.countDocuments();
     const activeMembers = await Member.countDocuments({ status: 'active' });
@@ -772,7 +772,7 @@ router.get('/system/stats', readOnlyAccess, async (req, res) => {
   }
 });
 // 🔹 Update a member by ID (supports MongoDB _id and display ID)
-router.put('/:id', writeAccess, async (req, res) => {
+router.put('/:id', async (req, res) => {
   try {
     console.log(`📝 Updating member: ${req.params.id}`);
     console.log('📝 Update data received:', JSON.stringify(req.body, null, 2));
@@ -834,7 +834,7 @@ router.put('/:id', writeAccess, async (req, res) => {
 });
 
 // 🔹 Delete a member by ID (supports MongoDB _id and display ID)
-router.delete('/:id', writeAccess, async (req, res) => {
+router.delete('/:id', async (req, res) => {
   try {
     console.log(`🗑️ Deleting member: ${req.params.id}`);
     
@@ -861,7 +861,7 @@ router.delete('/:id', writeAccess, async (req, res) => {
 });
 
 // Send Welcome Email Endpoint
-router.post('/send-welcome-email/:id', writeAccess, async (req, res) => {
+router.post('/send-welcome-email/:id', async (req, res) => {
   try {
     const memberId = req.params.id;
     
@@ -992,7 +992,7 @@ router.post('/send-welcome-email/:id', writeAccess, async (req, res) => {
 // ======================
 
 // GET generate QR code for a member
-router.get('/:id/qr-code', readOnlyAccess, async (req, res) => {
+router.get('/:id/qr-code', async (req, res) => {
   try {
     const { id } = req.params;
     const { size, format } = req.query;
@@ -1034,7 +1034,7 @@ router.get('/:id/qr-code', readOnlyAccess, async (req, res) => {
 });
 
 // GET generate member card QR code (simplified format)
-router.get('/:id/member-card-qr', readOnlyAccess, async (req, res) => {
+router.get('/:id/member-card-qr', async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -1076,7 +1076,7 @@ router.get('/:id/member-card-qr', readOnlyAccess, async (req, res) => {
 });
 
 // POST parse QR code data
-router.post('/parse-qr', readOnlyAccess, async (req, res) => {
+router.post('/parse-qr', async (req, res) => {
   try {
     const { qrData } = req.body;
 
@@ -1121,7 +1121,7 @@ router.post('/parse-qr', readOnlyAccess, async (req, res) => {
 });
 
 // Update verification status
-router.patch('/:id/verification', authenticateToken, writeAccess, async (req, res) => {
+router.patch('/:id/verification', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
     const { 
@@ -1205,7 +1205,7 @@ router.patch('/:id/verification', authenticateToken, writeAccess, async (req, re
 });
 
 // Approve member (shortcut endpoint)
-router.post('/:id/approve', authenticateToken, writeAccess, async (req, res) => {
+router.post('/:id/approve', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
     const { notes } = req.body;
@@ -1258,7 +1258,7 @@ router.post('/:id/approve', authenticateToken, writeAccess, async (req, res) => 
 });
 
 // Reject member (shortcut endpoint)
-router.post('/:id/reject', authenticateToken, writeAccess, async (req, res) => {
+router.post('/:id/reject', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
     const { reason } = req.body;

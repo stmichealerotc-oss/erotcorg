@@ -65,7 +65,7 @@ router.post('/', async (req, res) => {
   try {
     const {
       type, primaryMember, secondaryMember,
-      eventDate, officiant, witnesses, godparents, notes, fee,
+      eventDate, officiant, witnesses, godparents, notes, fee, language,
       marriageDetails, baptismDetails
     } = req.body;
 
@@ -93,6 +93,7 @@ router.post('/', async (req, res) => {
       godparents: godparents || [],
       notes,
       fee: fee || 0,
+      language: language || 'bilingual',
       marriageDetails: type === 'marriage' ? marriageDetails : undefined,
       baptismDetails: type === 'baptism' ? baptismDetails : undefined,
       createdBy: req.user?._id
@@ -117,15 +118,59 @@ router.post('/', async (req, res) => {
 // ── PUT /api/certificates/:id ─────────────────────────────────────────────
 router.put('/:id', async (req, res) => {
   try {
-    const allowed = ['eventDate', 'officiant', 'witnesses', 'godparents', 'notes', 'status', 'fee', 'issuedDate'];
+    const cert = await Certificate.findById(req.params.id);
+    if (!cert) return res.status(404).json({ success: false, error: 'Certificate not found' });
+
+    const allowed = ['eventDate', 'officiant', 'witnesses', 'godparents', 'notes', 'status', 'fee', 'issuedDate', 'marriageDetails', 'baptismDetails', 'language'];
     const updates = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) updates[k] = req.body[k]; });
 
-    const cert = await Certificate.findByIdAndUpdate(req.params.id, updates, { new: true })
-      .populate('primaryMember',   'firstName lastName memberNumber')
-      .populate('secondaryMember', 'firstName lastName memberNumber');
+    const certificateTypes = ['baptism', 'marriage', 'membership', 'chrismation', 'death', 'other'];
+    const type = req.body.type || cert.type;
+    if (!certificateTypes.includes(type)) {
+      return res.status(400).json({ success: false, error: 'Invalid certificate type' });
+    }
 
-    if (!cert) return res.status(404).json({ success: false, error: 'Certificate not found' });
+    const primaryMemberId = req.body.primaryMember || cert.primaryMember;
+    const secondaryMemberId = req.body.secondaryMember !== undefined
+      ? req.body.secondaryMember
+      : cert.secondaryMember;
+    const primaryMember = await Member.findById(primaryMemberId);
+    if (!primaryMember) return res.status(404).json({ success: false, error: 'Primary member not found' });
+
+    let secondaryMember = null;
+    if (type === 'marriage') {
+      if (!secondaryMemberId) {
+        return res.status(400).json({ success: false, error: 'Secondary member required for marriage certificate' });
+      }
+      secondaryMember = await Member.findById(secondaryMemberId);
+      if (!secondaryMember) return res.status(404).json({ success: false, error: 'Secondary member not found' });
+    }
+
+    const sacramentChanged = type !== cert.type
+      || String(primaryMemberId) !== String(cert.primaryMember)
+      || String(secondaryMemberId || '') !== String(cert.secondaryMember || '');
+
+    cert.type = type;
+    cert.primaryMember = primaryMember._id;
+    cert.secondaryMember = type === 'marriage' ? secondaryMember._id : undefined;
+
+    if (sacramentChanged) {
+      cert.marriageDetails = undefined;
+      cert.baptismDetails = undefined;
+    }
+    Object.assign(cert, updates);
+    if (sacramentChanged && type === 'marriage' && !updates.marriageDetails) {
+      await cert.populateFromMembers();
+    }
+    if (sacramentChanged && type === 'baptism' && !updates.baptismDetails) {
+      await cert.populateFromMembers();
+    }
+
+    await cert.save();
+    await cert.populate('primaryMember', 'firstName lastName memberNumber');
+    if (cert.secondaryMember) await cert.populate('secondaryMember', 'firstName lastName memberNumber');
+
     res.json({ success: true, data: cert });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -240,7 +285,7 @@ router.get('/:id/pdf', async (req, res) => {
     if (cert.type === 'baptism') {
       _renderBaptismCertificate(doc, cert, eventDateStr);
     } else {
-      _renderCertificatePDF(doc, cert);
+      _renderGenericCertificate(doc, cert, eventDateStr);
     }
 
     doc.end();
@@ -264,6 +309,36 @@ router.get('/:id/pdf', async (req, res) => {
 // ── Baptism Certificate (Bilingual Landscape, single page) ─────────────────
 function _renderBaptismCertificate(doc, cert, eventDateStr) {
   const bd = cert.baptismDetails || {};
+  const hasTranslatedValues = ['english', 'tigrinya'].some(language => {
+    const translation = bd.translations?.[language] || {};
+    return [
+      translation.child?.fullName,
+      translation.child?.baptismName,
+      translation.child?.birthPlace,
+      translation.child?.nationality,
+      translation.parents?.fatherName,
+      translation.parents?.motherName,
+      translation.godparents?.name,
+      translation.confessionFather?.name
+    ].some(value => typeof value === 'string' && value.trim());
+  });
+  const translatedValue = (language, section, field, legacyValue) => {
+    const value = bd.translations?.[language]?.[section]?.[field];
+    if (typeof value === 'string' && value.trim()) return value;
+    return language === 'tigrinya' && hasTranslatedValues ? '' : legacyValue;
+  };
+  const englishGodparent = translatedValue(
+    'english',
+    'godparents',
+    'name',
+    bd.godparents?.godfather?.name || bd.godparents?.godmother?.name || ''
+  );
+  const tigrinyaGodparent = translatedValue(
+    'tigrinya',
+    'godparents',
+    'name',
+    bd.godparents?.godfather?.name || bd.godparents?.godmother?.name || ''
+  );
 
   // Register Ethiopic fonts on this doc instance
   doc.registerFont('EthReg',  FONT_ETHIOPIC_REGULAR);
@@ -295,21 +370,18 @@ function _renderBaptismCertificate(doc, cert, eventDateStr) {
   const HY = 118;
   doc.moveTo(M+40,HY).lineTo(W-M-40,HY).strokeColor('#b8860b').lineWidth(1.5).stroke();
 
-  // Columns
-  const LC=M+40, RC=CX+25, CW=CX-M-65;
+  const certificateLanguage = cert.language || 'bilingual';
+  const showEnglish = certificateLanguage !== 'tigrinya';
+  const showTigrinya = certificateLanguage !== 'english';
+  const singleColumn = !showEnglish || !showTigrinya;
+  const LC = M + 40;
+  const RC = singleColumn ? LC : CX + 25;
+  const CW = singleColumn ? W - 2 * M - 80 : CX - M - 65;
   let Y = HY+18;
-
-  // ── English column ──────────────────────────────────────────────────────
-  doc.fontSize(14).fillColor('#8B0000').font('Helvetica-Bold')
-     .text('BAPTISM CERTIFICATE', LC, Y, {width:CW, align:'center', lineBreak:false});
-  Y += 24;
 
   const dob = bd.child && bd.child.dob
     ? new Date(bd.child.dob).toLocaleDateString('en-AU',{day:'2-digit',month:'2-digit',year:'numeric'})
     : '';
-  const gp = (bd.godparents && bd.godparents.godfather && bd.godparents.godfather.name) ||
-             (bd.godparents && bd.godparents.godmother && bd.godparents.godmother.name) || '';
-
   function en(label, value) {
     const LW=110, VX=LC+LW+5, VW=CW-LW-5;
     const v = (value && String(value).trim()) ? String(value) : '_______________';
@@ -321,22 +393,23 @@ function _renderBaptismCertificate(doc, cert, eventDateStr) {
     Y += 18;
   }
 
-  en('Date',              eventDateStr);
-  en('Baptismal Name',    bd.child && (bd.child.baptismName || bd.child.fullName));
-  en('Name',              bd.child && bd.child.fullName);
-  en("Father's Name",     bd.parents && bd.parents.fatherName);
-  en("Mother's Name",     bd.parents && bd.parents.motherName);
-  en('Nationality',       bd.child && bd.child.nationality);
-  en('Date of Birth',     dob);
-  en('Place of Birth',    bd.child && bd.child.birthPlace);
-  en('Godfather/Mother',  gp);
-  en('Confession Priest', (bd.confessionFather && bd.confessionFather.name) || cert.officiant);
+  if (showEnglish) {
+    Y = HY + 18;
+    doc.fontSize(14).fillColor('#8B0000').font('Helvetica-Bold')
+       .text('BAPTISM CERTIFICATE', LC, Y, {width:CW, align:'center', lineBreak:false});
+    Y += 24;
 
-  // ── Tigrinya column ─────────────────────────────────────────────────────
-  Y = HY+18;
-  doc.fontSize(14).fillColor('#8B0000').font('EthBold')
-     .text('ምስክር ጥምቀት ክርስትና', RC, Y, {width:CW, align:'center', lineBreak:false});
-  Y += 24;
+    en('Date',              eventDateStr);
+    en('Baptismal Name',    translatedValue('english', 'child', 'baptismName', bd.child && (bd.child.baptismName || bd.child.fullName)));
+    en('Name',              translatedValue('english', 'child', 'fullName', bd.child && bd.child.fullName));
+    en("Father's Name",     translatedValue('english', 'parents', 'fatherName', bd.parents && bd.parents.fatherName));
+    en("Mother's Name",     translatedValue('english', 'parents', 'motherName', bd.parents && bd.parents.motherName));
+    en('Nationality',       translatedValue('english', 'child', 'nationality', bd.child && bd.child.nationality));
+    en('Date of Birth',     dob);
+    en('Place of Birth',    translatedValue('english', 'child', 'birthPlace', bd.child && bd.child.birthPlace));
+    en('Godfather/Mother',  englishGodparent);
+    en('Confession Priest', translatedValue('english', 'confessionFather', 'name', (bd.confessionFather && bd.confessionFather.name) || cert.officiant));
+  }
 
   function tg(label, value) {
     const LW=110, VX=RC+LW+5, VW=CW-LW-5;
@@ -344,23 +417,29 @@ function _renderBaptismCertificate(doc, cert, eventDateStr) {
     // Label: Tigrinya script - use EthBold
     doc.fontSize(10).fillColor('#333').font('EthBold')
        .text(label, RC, Y, {width:LW, align:'left', lineBreak:false});
-    // Value: English/Latin data - use Helvetica to avoid square boxes
-    doc.fontSize(10).fillColor('#1a1a1a').font('Helvetica')
+    doc.fontSize(10).fillColor('#1a1a1a').font('EthReg')
        .text(v, VX, Y, {width:VW, align:'left', lineBreak:false});
     doc.moveTo(VX, Y+13).lineTo(VX+VW, Y+13).strokeColor('#ccc').lineWidth(0.5).stroke();
     Y += 18;
   }
 
-  tg('ቀን',               eventDateStr);
-  tg('ስመ ጥምቀት',          bd.child && (bd.child.baptismName || bd.child.fullName));
-  tg('ሙሉ ስም',             bd.child && bd.child.fullName);
-  tg('ስም ኣቦ',             bd.parents && bd.parents.fatherName);
-  tg('ስም ኣደ',             bd.parents && bd.parents.motherName);
-  tg('ዜግነት',              bd.child && bd.child.nationality);
-  tg('ዕለተ ልደት',           dob);
-  tg('ቦታ ልደት',            bd.child && bd.child.birthPlace);
-  tg('ኣቦ/ኣደ ጥምቀት',       gp);
-  tg('ኣቦ መናዘዝቲ',          (bd.confessionFather && bd.confessionFather.name) || cert.officiant);
+  if (showTigrinya) {
+    Y = HY + 18;
+    doc.fontSize(14).fillColor('#8B0000').font('EthBold')
+       .text('ምስክር ጥምቀት ክርስትና', RC, Y, {width:CW, align:'center', lineBreak:false});
+    Y += 24;
+
+    tg('ቀን',               eventDateStr);
+    tg('ስመ ጥምቀት',          translatedValue('tigrinya', 'child', 'baptismName', bd.child && (bd.child.baptismName || bd.child.fullName)));
+    tg('ሙሉ ስም',             translatedValue('tigrinya', 'child', 'fullName', bd.child && bd.child.fullName));
+    tg('ስም ኣቦ',             translatedValue('tigrinya', 'parents', 'fatherName', bd.parents && bd.parents.fatherName));
+    tg('ስም ኣደ',             translatedValue('tigrinya', 'parents', 'motherName', bd.parents && bd.parents.motherName));
+    tg('ዜግነት',              translatedValue('tigrinya', 'child', 'nationality', bd.child && bd.child.nationality));
+    tg('ዕለተ ልደት',           dob);
+    tg('ቦታ ልደት',            translatedValue('tigrinya', 'child', 'birthPlace', bd.child && bd.child.birthPlace));
+    tg('ኣቦ/ኣደ ጥምቀት',       tigrinyaGodparent);
+    tg('ኣቦ መናዘዝቲ',          translatedValue('tigrinya', 'confessionFather', 'name', (bd.confessionFather && bd.confessionFather.name) || cert.officiant));
+  }
 
   // ── Signatures ──────────────────────────────────────────────────────────
   const SY=460, SSY=SY+10, SP=(W-2*M-60)/4;

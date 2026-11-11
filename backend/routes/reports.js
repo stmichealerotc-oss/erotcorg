@@ -3,7 +3,7 @@ const router = express.Router();
 const Report = require('../models/Report');
 const Transaction = require('../models/Transaction');
 const moment = require('moment');
-const { authenticateToken, authorizeRoles, committeeOnly, readOnlyAccess, writeAccess } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
 // Apply authentication to all report routes
 router.use(authenticateToken);
@@ -18,7 +18,7 @@ router.use('/generate-pdf', (req, res, next) => {
 });
 
 // Reports are read-only for visitors, write access for committee members
-router.get('/', readOnlyAccess, async (req, res) => {
+router.get('/', async (req, res) => {
     try {
         const reports = await Report.find({})
             .sort({ _id: -1 }) // Use _id instead of financialYear, quarter

@@ -1,7 +1,8 @@
 ﻿const express = require('express');
 const router = express.Router();
 const Member = require('../models/Member');
-const { authenticateToken, committeeOnly } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
+const { authorizeModuleByMethod } = require('../middleware/modulePermissions');
 const emailService = require('../utils/emailService');
 
 // ========================================
@@ -42,7 +43,7 @@ const protectedRouter = express.Router();
 
 // Apply authentication to protected routes only
 protectedRouter.use(authenticateToken);
-protectedRouter.use(committeeOnly);
+protectedRouter.use(authorizeModuleByMethod('members'));
 
 // Generate Public Member ID Card HTML (no authentication required)
 function generatePublicMemberCardHTML(member) {

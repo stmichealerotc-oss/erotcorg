@@ -1,10 +1,177 @@
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
+const path = require('path');
+const { randomUUID } = require('crypto');
 const Task = require('../models/Task');
+const User = require('../models/Users');
 const { authenticateToken, authorizeRoles, committeeOnly } = require('../middleware/auth');
+const { authorizeModulePermission } = require('../middleware/modulePermissions');
+const { uploadToBlob, generateSAS, deleteBlob } = require('../utils/blob');
+const emailService = require('../utils/emailService');
+
+const committeeRoles = [
+    'chairperson',
+    'secretary',
+    'accountant',
+    'holder-of-goods',
+    'community-coordinator',
+];
+
+const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+}[character]));
+
+async function sendTaskAssignmentEmail(task, previousTask = null, actorName = 'Church Admin') {
+    if (previousTask && previousTask.assigneeEmail === task.assigneeEmail) {
+        return 'not-needed';
+    }
+
+    let assignee = null;
+    if (task.assigneeEmail) {
+        assignee = await User.findOne({
+            email: task.assigneeEmail.toLowerCase(),
+            role: { $in: committeeRoles },
+            isActive: true,
+            accountStatus: 'active',
+        }).select('name email role');
+    } else if (committeeRoles.includes(task.assignee)) {
+        const roleAccounts = await User.find({
+            role: task.assignee,
+            isActive: true,
+            accountStatus: 'active',
+        }).select('name email role').limit(2);
+        if (roleAccounts.length === 1) assignee = roleAccounts[0];
+    }
+
+    if (!assignee?.email) {
+        return task.assignee ? 'not-sent' : 'not-needed';
+    }
+
+    const title = escapeHtml(task.title);
+    const description = escapeHtml(task.description || 'No description provided.');
+    const dueDate = task.deadline ? new Date(task.deadline).toLocaleDateString() : 'No due date';
+    const subject = `Task assigned: ${task.title}`;
+    const text = `Hello ${assignee.name},\n\nA task has been assigned to you.\n\nTask: ${task.title}\nDescription: ${task.description || 'No description provided.'}\nDue date: ${dueDate}\nAssigned by: ${actorName}`;
+    await emailService.sendEmail({
+        to: assignee.email,
+        subject,
+        text,
+        html: `<p>Hello ${escapeHtml(assignee.name)},</p><p>A task has been assigned to you.</p><p><strong>Task:</strong> ${title}<br><strong>Description:</strong> ${description}<br><strong>Due date:</strong> ${escapeHtml(dueDate)}<br><strong>Assigned by:</strong> ${escapeHtml(actorName)}</p>`,
+    });
+    return 'sent';
+}
+
+const allowedAttachmentExtensions = new Set(['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png', '.txt', '.csv', '.xls', '.xlsx']);
+const taskAttachmentUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 20 * 1024 * 1024 },
+    fileFilter: (req, file, callback) => {
+        const extension = path.extname(file.originalname || '').toLowerCase();
+        if (allowedAttachmentExtensions.has(extension)) return callback(null, true);
+        callback(new Error('Upload a PDF, Word, image, text, CSV, or Excel document (20 MB max).'));
+    }
+});
 
 // Apply authentication to all task routes
 router.use(authenticateToken);
+
+// Existing active committee accounts managed through web user management.
+router.get('/assignees', authorizeModulePermission('tasks', 'create'), async (req, res) => {
+    try {
+        const assignees = await User.find({
+            role: { $in: committeeRoles },
+            isActive: true,
+            accountStatus: 'active',
+        }).select('name email role').sort({ name: 1 });
+        res.json({
+            assignees: assignees.map(({ _id, name, email, role }) => ({
+                id: String(_id),
+                name,
+                email,
+                role,
+            })),
+        });
+    } catch (err) {
+        console.error('Failed to load task assignees:', err);
+        res.status(500).json({ success: false, error: 'Could not load committee accounts.' });
+    }
+});
+
+// Upload a document to a task's private Azure Blob folder.
+router.post('/:id/attachments', taskAttachmentUpload.single('file'), async (req, res) => {
+    let blobPath;
+    try {
+        if (!req.file) return res.status(400).json({ success: false, error: 'Choose a document to upload.' });
+
+        const task = await Task.findById(req.params.id);
+        if (!task) return res.status(404).json({ success: false, error: 'Task not found' });
+
+        const safeName = path.basename(req.file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_') || 'document';
+        blobPath = `tasks/${task._id}/${randomUUID()}-${safeName}`;
+        await uploadToBlob(req.file.buffer, blobPath, req.file.mimetype || 'application/octet-stream');
+
+        task.attachments.push({
+            name: req.file.originalname,
+            url: blobPath,
+            blobPath,
+            type: req.file.mimetype || 'application/octet-stream',
+            size: req.file.size,
+            uploadedBy: String(req.user?._id || req.user?.name || 'admin'),
+            uploadedAt: new Date(),
+        });
+        task.activityLog.push({
+            action: 'attachment_uploaded',
+            user: String(req.user?._id || req.user?.name || 'admin'),
+            details: `Uploaded document: ${req.file.originalname}`,
+            timestamp: new Date(),
+        });
+        await task.save();
+
+        const attachment = task.attachments[task.attachments.length - 1];
+        res.status(201).json({
+            success: true,
+            attachment: {
+                _id: attachment._id,
+                name: attachment.name,
+                type: attachment.type,
+                size: attachment.size,
+                uploadedAt: attachment.uploadedAt,
+            },
+        });
+    } catch (err) {
+        if (blobPath) {
+            try { await deleteBlob(blobPath); } catch (cleanupError) {
+                console.warn('Could not clean up failed task document upload:', cleanupError.message);
+            }
+        }
+        res.status(400).json({ success: false, error: err.message });
+    }
+});
+
+// Generate a short-lived download URL for a task document.
+router.get('/:id/attachments/:attachmentId/download', async (req, res) => {
+    try {
+        const task = await Task.findById(req.params.id);
+        if (!task) return res.status(404).json({ success: false, error: 'Task not found' });
+
+        const attachment = task.attachments.id(req.params.attachmentId);
+        if (!attachment) return res.status(404).json({ success: false, error: 'Document not found' });
+
+        const url = attachment.blobPath
+            ? generateSAS(attachment.blobPath, 60)
+            : attachment.url;
+        if (!url) return res.status(404).json({ success: false, error: 'Document URL is unavailable' });
+
+        res.json({ success: true, url, fileName: attachment.name });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
 // GET all tasks with advanced filtering and sorting
 router.get('/', async (req, res) => {
@@ -103,7 +270,14 @@ router.post('/', async (req, res) => {
 
         const task = new Task(taskData);
         const saved = await task.save();
-        res.json(saved);
+        let assignmentEmailStatus = 'not-needed';
+        try {
+            assignmentEmailStatus = await sendTaskAssignmentEmail(saved, null, req.user?.name || 'Church Admin');
+        } catch (emailError) {
+            assignmentEmailStatus = 'failed';
+            console.error(`Task assignment email failed for task ${saved._id}:`, emailError);
+        }
+        res.json({ ...saved.toObject(), assignmentEmailStatus });
     } catch (err) {
         res.status(400).json({ success: false, error: err.message });
     }
@@ -138,11 +312,28 @@ router.put('/:id', async (req, res) => {
             ];
         }
 
-        const updated = await Task.findByIdAndUpdate(req.params.id, req.body, { new: true })
+        const updateData = { ...req.body };
+        if (updateData.assigneeEmail) updateData.assigneeEmail = updateData.assigneeEmail.toLowerCase().trim();
+        if (
+            updateData.assignee !== undefined &&
+            updateData.assignee !== existingTask.assignee &&
+            updateData.assigneeEmail === undefined
+        ) {
+            updateData.assigneeEmail = '';
+        }
+        const updated = await Task.findByIdAndUpdate(req.params.id, updateData, { new: true })
             .populate('dependencies', 'title status')
             .populate('blockedBy', 'title status');
-        
-        res.json(updated);
+
+        let assignmentEmailStatus = 'not-needed';
+        try {
+            assignmentEmailStatus = await sendTaskAssignmentEmail(updated, existingTask, req.user?.name || 'Church Admin');
+        } catch (emailError) {
+            assignmentEmailStatus = 'failed';
+            console.error(`Task assignment email failed for task ${updated._id}:`, emailError);
+        }
+
+        res.json({ ...updated.toObject(), assignmentEmailStatus });
     } catch (err) {
         res.status(400).json({ success: false, error: err.message });
     }

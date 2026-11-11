@@ -461,26 +461,29 @@ class AuthSystem {
         
         // Wait for DOM to be ready
         const updateNavigation = () => {
-            // Hide navigation items based on role restrictions
             const navItems = {
-                'members': ['super-admin', 'admin', 'chairperson', 'secretary', 'community-coordinator', 'member', 'visitor'],
-                'accounting': ['super-admin', 'admin', 'accountant', 'visitor'],
-                'inventory': ['super-admin', 'admin', 'accountant', 'holder-of-goods', 'visitor'],
-                'reports': ['super-admin', 'admin', 'chairperson', 'secretary', 'accountant', 'visitor'],
-                'taskmanagement': ['super-admin', 'admin', 'chairperson', 'secretary', 'community-coordinator', 'member', 'visitor'],
-                'user-management': ['super-admin'],
-                'documents': ['super-admin', 'admin', 'chairperson', 'secretary', 'community-coordinator'],
-                'certificates': ['super-admin', 'admin', 'chairperson', 'secretary', 'community-coordinator']
+                dashboard: 'dashboard',
+                members: 'members',
+                'member-profile': 'members',
+                accounting: 'accounting',
+                notifications: 'notifications',
+                inventory: 'inventory',
+                reports: 'reports',
+                taskmanagement: 'tasks',
+                'user-management': 'user-management',
+                documents: 'documents',
+                certificates: 'certificates',
+                'financailreo2018-2025': 'reports',
             };
 
-            Object.entries(navItems).forEach(([page, allowedRoles]) => {
+            Object.entries(navItems).forEach(([page, module]) => {
                 const navLink = document.querySelector(`a[href="#${page}"]`);
                 if (navLink) {
-                    if (!allowedRoles.includes(role)) {
-                        console.log(`🔐 Hiding navigation item: ${page} (role: ${role} not in ${allowedRoles})`);
+                    if (!this.hasModulePermission(module, 'view')) {
+                        console.log(`🔐 Hiding navigation item: ${page} (no view permission for ${module})`);
                         navLink.parentElement.style.display = 'none';
                     } else {
-                        console.log(`🔐 Showing navigation item: ${page} (role: ${role} allowed)`);
+                        console.log(`🔐 Showing navigation item: ${page}`);
                         navLink.parentElement.style.display = 'block';
                     }
                 } else {
@@ -495,6 +498,28 @@ class AuthSystem {
         } else {
             updateNavigation();
         }
+    }
+
+    hasModulePermission(module, action = 'view') {
+        if (!this.currentUser) return false;
+        if (this.currentUser.role === 'super-admin') return true;
+
+        const explicit = this.currentUser.modulePermissions?.[module]?.[action];
+        if (typeof explicit === 'boolean') return explicit;
+
+        const roleModules = {
+            admin: ['dashboard', 'members', 'accounting', 'contributions', 'inventory', 'reports', 'tasks', 'notifications', 'websiteAnnouncements', 'documents', 'certificates', 'promises', 'settings'],
+            chairperson: ['dashboard', 'members', 'reports', 'tasks', 'documents', 'certificates'],
+            secretary: ['dashboard', 'members', 'reports', 'tasks', 'documents', 'certificates'],
+            accountant: ['dashboard', 'accounting', 'contributions', 'inventory', 'reports'],
+            'holder-of-goods': ['dashboard', 'inventory'],
+            'community-coordinator': ['dashboard', 'members', 'tasks', 'documents', 'certificates'],
+            member: ['dashboard', 'members', 'tasks'],
+            visitor: ['dashboard', 'members', 'accounting', 'reports', 'tasks'],
+        };
+        const canView = (roleModules[this.currentUser.role] || []).includes(module);
+        if (action === 'view') return canView;
+        return canView && !['dashboard', 'reports'].includes(module) && !['member', 'visitor'].includes(this.currentUser.role);
     }
 
     // Method to make authenticated API requests

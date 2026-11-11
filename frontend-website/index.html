@@ -33,6 +33,7 @@
   <!-- Critical CSS - Load immediately -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="css/styles-merged.css">
+  <link rel="stylesheet" href="css/announcements.css">
   
   <!-- Favicon -->
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
@@ -230,10 +231,8 @@
       <p>Welcome to Saint Michael Eritrean Orthodox Tewahdo Church in Western Australia. We are a spiritual home for Eritrean Orthodox believers in Perth and beyond.</p>
       
       <div class="grid-2 grid-2-mt-2">
-        <div class="card">
-          <h3><i class="fas fa-bullhorn"></i> Announcements</h3>
-          <p>Join us for our Sunday service at 9:00 AM. All are welcome!</p>
-          <p>Sunday School registration is now open for children ages 5-12.</p>
+        <div id="announcement-card" class="card">
+          <!-- Content injected by js/announcements.js based on current date -->
         </div>
         
         <div class="card">
@@ -1007,6 +1006,7 @@
   <script defer src="js/calendar.js"></script>
   <script defer src="js/TewahdoHaymanot.js"></script>
   <script defer src="js/articles.js"></script>
+  <script defer src="js/announcements.js"></script>
   <script defer src="js/seo-helper.js"></script>
   <script defer src="js/contact-form.js"></script>
   <script defer src="js/privacy-consent.js"></script>
