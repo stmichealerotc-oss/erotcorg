@@ -8,7 +8,7 @@ class AuthSystem {
         this.lastActivityTime = Date.now();
         this.sessionTimeout = 3600000; // 1 hour in milliseconds
         this.sessionTimeoutPaused = false; // Flag to pause session timeout during email verification
-        this.init();
+        this.initialization = this.init();
     }
 
     async init() {

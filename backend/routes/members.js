@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const Member = require('../models/Member');
 const Transaction = require('../models/Transaction');
 const MemberContribution = require('../models/MemberContribution');
@@ -43,6 +44,67 @@ router.get('/me', authenticateToken, async (req, res) => {
   }
 });
 
+router.get('/me/card', authenticateToken, async (req, res) => {
+  try {
+    const member = await findMemberForUser(req.user);
+    const qrCode = QRCodeGenerator
+      ? await QRCodeGenerator.generateQRCode(JSON.stringify({
+        id: member._id.toString(),
+        name: `${member.firstName} ${member.lastName || ''}`.trim(),
+        memberNo: member.memberNumber || member.displayId,
+        status: member.status || 'active',
+        church: 'SMEOTC',
+      }), { size: 180, margin: 1 })
+      : null;
+
+    res.json({
+      success: true,
+      card: {
+        memberId: member._id,
+        memberNumber: member.memberNumber,
+        displayId: member.displayId,
+        qrCode,
+      },
+    });
+  } catch (error) {
+    return sendMemberAccessError(res, error);
+  }
+});
+
+router.get('/me/notification-settings', authenticateToken, async (req, res) => {
+  try {
+    const member = await findMemberForUser(req.user);
+    res.json({
+      success: true,
+      settings: member.notificationSettings || {},
+    });
+  } catch (error) {
+    return sendMemberAccessError(res, error);
+  }
+});
+
+router.put('/me/notification-settings', authenticateToken, async (req, res) => {
+  try {
+    const allowedSettings = ['paymentReminders', 'eventAnnouncements', 'prayerRequests'];
+    const updates = {};
+    for (const setting of allowedSettings) {
+      if (typeof req.body?.[setting] === 'boolean') updates[setting] = req.body[setting];
+    }
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ success: false, error: 'Provide at least one valid notification preference.' });
+    }
+
+    const member = await findMemberForUser(req.user);
+    for (const [setting, value] of Object.entries(updates)) {
+      member.set(`notificationSettings.${setting}`, value);
+    }
+    await member.save();
+    return res.json({ success: true, settings: member.notificationSettings });
+  } catch (error) {
+    return sendMemberAccessError(res, error);
+  }
+});
+
 router.get('/me/giving', authenticateToken, async (req, res) => {
   try {
     const member = await findMemberForUser(req.user);
@@ -65,9 +127,78 @@ router.get('/me/giving', authenticateToken, async (req, res) => {
   }
 });
 
+router.get('/me/giving/receipt/:transactionId', authenticateToken, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.transactionId)) {
+      return res.status(400).json({ success: false, error: 'Invalid transaction ID.' });
+    }
+
+    const member = await findMemberForUser(req.user);
+    const transaction = await Transaction.findOne({
+      _id: req.params.transactionId,
+      'payee.memberId': member._id,
+      type: 'income',
+    }).populate('payee.memberId', 'firstName lastName email phone address');
+
+    if (!transaction) {
+      return res.status(404).json({ success: false, error: 'Giving record not found.' });
+    }
+
+    const pdfGenerator = require('../utils/pdfGenerator');
+    const pdfBuffer = await pdfGenerator.generateReceiptPDF(transaction);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="Giving_Receipt_${transaction._id}.pdf"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (error) {
+    console.error('Failed to generate member giving receipt:', error);
+    if (error.statusCode) return sendMemberAccessError(res, error);
+    return res.status(500).json({ success: false, error: 'Could not generate your giving receipt.' });
+  }
+});
+
+router.get('/me/giving/statement', authenticateToken, async (req, res) => {
+  try {
+    const year = Number(req.query.year);
+    const currentYear = new Date().getFullYear();
+    if (!Number.isInteger(year) || year < 1900 || year > currentYear) {
+      return res.status(400).json({ success: false, error: 'Enter a valid giving statement year.' });
+    }
+
+    const member = await findMemberForUser(req.user);
+    const transactions = await Transaction.find({
+      'payee.memberId': member._id,
+      type: 'income',
+      date: {
+        $gte: new Date(Date.UTC(year, 0, 1)),
+        $lt: new Date(Date.UTC(year + 1, 0, 1)),
+      },
+    }).sort({ date: 1, _id: 1 }).lean();
+
+    const pdfGenerator = require('../utils/pdfGenerator');
+    const pdfBuffer = await pdfGenerator.generateGivingStatementPDF(member, transactions, year);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="Giving_Statement_${year}.pdf"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (error) {
+    console.error('Failed to generate member giving statement:', error);
+    if (error.statusCode) return sendMemberAccessError(res, error);
+    return res.status(500).json({ success: false, error: 'Could not generate your giving statement.' });
+  }
+});
+
 router.use((req, res, next) => {
   if (!isSelfServiceRole(req.user?.role)) return next();
-  if (req.method === 'GET' && ['/me', '/me/giving'].includes(req.path)) return next();
+  if (
+    req.method === 'GET'
+    && (
+      ['/me', '/me/giving', '/me/giving/statement'].includes(req.path)
+      || ['/me/card', '/me/notification-settings'].includes(req.path)
+      || /^\/me\/giving\/receipt\/[^/]+$/.test(req.path)
+    )
+  ) return next();
+  if (req.method === 'PUT' && req.path === '/me/notification-settings') return next();
   return res.status(403).json({
     success: false,
     error: 'Member accounts can only access their own profile and giving information.',

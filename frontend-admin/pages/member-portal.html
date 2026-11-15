@@ -1,0 +1,54 @@
+<div class="member-portal" id="member-portal">
+    <header class="member-portal-header">
+        <div class="member-portal-header-identity">
+            <details class="member-portal-avatar-menu" id="member-portal-account-menu">
+                <summary class="member-portal-avatar-summary" aria-label="Open account menu">
+                    <span class="member-portal-avatar" id="member-portal-avatar" role="img" aria-label="Member avatar">M</span>
+                </summary>
+                <div class="member-portal-account-menu-panel">
+                    <strong id="member-portal-menu-name">Member account</strong>
+                    <small id="member-portal-menu-details">Signed in</small>
+                    <button type="button" class="member-portal-account-signout" data-member-action="logout">
+                        <i class="fas fa-sign-out-alt" aria-hidden="true"></i> Sign out
+                    </button>
+                </div>
+            </details>
+            <div class="member-portal-header-copy">
+                <p class="member-portal-eyebrow">St Michael EOTC</p>
+                <h1 id="member-portal-header-name">Member account</h1>
+                <p class="member-portal-subtitle" id="member-portal-header-details">Your church account</p>
+            </div>
+        </div>
+        <div class="member-portal-header-actions">
+            <button type="button" class="member-portal-refresh" data-member-action="refresh" aria-label="Refresh member account" title="Refresh">
+                <i class="fas fa-sync-alt" aria-hidden="true"></i><span class="member-portal-header-action-label">Refresh</span>
+            </button>
+        </div>
+    </header>
+
+    <nav class="member-portal-tabs" aria-label="Member account pages">
+        <button type="button" class="member-portal-mobile-menu-toggle" data-member-action="toggle-mobile-menu" aria-expanded="false" aria-controls="member-portal-tab-list" aria-label="Open member navigation">
+            <span class="member-portal-menu-icon" aria-hidden="true">☰</span>
+            <span>Menu</span>
+            <strong class="member-portal-current-page">Home</strong>
+            <span class="member-portal-menu-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div class="member-portal-tab-list" id="member-portal-tab-list">
+            <button type="button" class="member-portal-tab active" data-member-tab="home">Home</button>
+            <button type="button" class="member-portal-tab" data-member-tab="profile">My profile</button>
+            <button type="button" class="member-portal-tab" data-member-tab="card">Member card</button>
+            <button type="button" class="member-portal-tab" data-member-tab="giving">My giving</button>
+            <button type="button" class="member-portal-tab" data-member-tab="tasks">To-do list</button>
+            <button type="button" class="member-portal-tab" data-member-tab="activity">Activity</button>
+            <button type="button" class="member-portal-tab" data-member-tab="announcements">Announcements</button>
+            <button type="button" class="member-portal-tab" data-member-tab="calendar">Calendar</button>
+            <button type="button" class="member-portal-tab" data-member-tab="kids">Kids program</button>
+            <button type="button" class="member-portal-tab" data-member-tab="settings">Settings</button>
+        </div>
+    </nav>
+
+    <div class="member-portal-feedback" id="member-portal-feedback" role="status" hidden></div>
+    <main class="member-portal-content" id="member-portal-content" aria-live="polite">
+        <div class="member-portal-loading">Loading your member account…</div>
+    </main>
+</div>

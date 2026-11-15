@@ -128,6 +128,12 @@ class MainApp {
                     await import('./certificates.js');
                     break;
 
+                case 'member-portal': {
+                    const memberPortal = await import('./member-portal.js?v=member-mobile-8');
+                    await memberPortal.initMemberPortal();
+                    break;
+                }
+
                 case 'generatereport':
                     await import('./generatereport.js');
                     // Load Chart.js for report generation
@@ -393,6 +399,15 @@ class MainApp {
             return;
         }
 
+        await window.authSystem.initialization;
+
+        const role = String(window.authSystem.getUserRole() || '').toLowerCase();
+        if (['member', 'visitor'].includes(role)) {
+            this.isInitializing = false;
+            await this.initializeMemberPortal();
+            return;
+        }
+
         // Load app module and initialize
         await this.loadModule('app');
         
@@ -430,6 +445,32 @@ class MainApp {
             
             // Load dashboard using fallback method
             await this.fallbackPageLoad('dashboard');
+        }
+    }
+
+    async initializeMemberPortal() {
+        const appContainer = document.querySelector('.app-container');
+        const contentArea = document.getElementById('content-area');
+        if (!appContainer || !contentArea) {
+            console.error('Member portal could not find the application container.');
+            return;
+        }
+
+        appContainer.classList.add('member-portal-mode');
+        try {
+            const response = await fetch('pages/member-portal.html?v=member-mobile-8');
+            if (!response.ok) {
+                throw new Error(`Failed to load the member portal (${response.status}).`);
+            }
+            contentArea.innerHTML = await response.text();
+            await this.loadModule('member-portal');
+        } catch (error) {
+            console.error('Failed to initialize member portal:', error);
+            contentArea.innerHTML = `
+                <section class="member-portal-card">
+                    <h2>Member portal unavailable</h2>
+                    <p>The member account could not be opened. Please refresh the page or contact the church office.</p>
+                </section>`;
         }
     }
 }

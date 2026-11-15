@@ -403,6 +403,87 @@ class PDFGenerator {
         }
     }
 
+    generateGivingStatementPDF(member, transactions, year) {
+        return new Promise((resolve, reject) => {
+            if (!PDFDocument) return reject(new Error('pdfkit is required to generate giving statements.'));
+
+            const doc = new PDFDocument({ size: 'A4', margin: 50 });
+            const chunks = [];
+            doc.on('data', chunk => chunks.push(chunk));
+            doc.on('end', () => resolve(Buffer.concat(chunks)));
+            doc.on('error', reject);
+
+            const blue = '#4a6fa5';
+            const grey = '#666666';
+            const dark = '#333333';
+            const left = 50;
+            const width = 495;
+            const total = transactions.reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+
+            doc.fontSize(18).fillColor(blue).font('Helvetica-Bold')
+                .text('St Michael Eritrean Orthodox Church', { align: 'center' });
+            doc.fontSize(9).fillColor(grey).font('Helvetica')
+                .text('60 Osborne Street, Joondanna, WA 6060', { align: 'center' })
+                .text('ABN: 80798549161  |  stmichaelerotc@gmail.com  |  erotc.org', { align: 'center' });
+            doc.moveDown(0.8);
+            doc.moveTo(left, doc.y).lineTo(left + width, doc.y).strokeColor(blue).lineWidth(2).stroke();
+            doc.moveDown(1);
+
+            doc.fontSize(16).fillColor(dark).font('Helvetica-Bold')
+                .text(`GIVING STATEMENT - ${year}`, { align: 'center' });
+            doc.moveDown(0.8);
+            doc.fontSize(10).font('Helvetica')
+                .text(`Member: ${member.firstName} ${member.lastName}`)
+                .text(`Statement period: 1 January ${year} to 31 December ${year}`)
+                .moveDown(0.8);
+
+            const columns = { date: left, description: left + 95, category: left + 330, amount: left + 420 };
+            const drawTableHeader = () => {
+                const y = doc.y;
+                doc.rect(left, y, width, 22).fillColor(blue).fill();
+                doc.fontSize(8).fillColor('#ffffff').font('Helvetica-Bold')
+                    .text('Date', columns.date + 5, y + 7, { width: 85 })
+                    .text('Description', columns.description + 5, y + 7, { width: 225 })
+                    .text('Category', columns.category + 5, y + 7, { width: 85 })
+                    .text('Amount', columns.amount + 5, y + 7, { width: 65 });
+                doc.y = y + 22;
+            };
+
+            drawTableHeader();
+            transactions.forEach((transaction, index) => {
+                doc.fontSize(8).font('Helvetica');
+                const description = transaction.description || 'Contribution';
+                const rowHeight = Math.max(24, doc.heightOfString(description, { width: 225 }) + 12);
+                if (doc.y + rowHeight > 720) {
+                    doc.addPage();
+                    drawTableHeader();
+                }
+                const y = doc.y;
+                if (index % 2 === 0) {
+                    doc.rect(left, y, width, rowHeight).fillColor('#f8f9fa').fill();
+                }
+                doc.fontSize(8).fillColor(dark).font('Helvetica')
+                    .text(new Date(transaction.date).toLocaleDateString('en-AU'), columns.date + 5, y + 8, { width: 85 })
+                    .text(description, columns.description + 5, y + 6, { width: 225 })
+                    .text(transaction.category || '—', columns.category + 5, y + 8, { width: 85 })
+                    .text(`$${Number(transaction.amount || 0).toFixed(2)}`, columns.amount + 5, y + 8, { width: 65 });
+                doc.y = y + rowHeight;
+            });
+
+            if (doc.y > 720) doc.addPage();
+            doc.moveDown(0.8);
+            doc.fontSize(11).fillColor(dark).font('Helvetica-Bold')
+                .text(`Total recorded giving: $${total.toFixed(2)}`, { align: 'right' });
+            doc.moveDown(1.2);
+            doc.fontSize(8).fillColor(grey).font('Helvetica')
+                .text('This statement summarizes contributions recorded by the church for the period shown. Please contact the church office if you believe any information is incorrect. This statement is not a tax receipt.', {
+                    align: 'center',
+                    width,
+                });
+            doc.end();
+        });
+    }
+
     // Fallback method for simplified PDF generation
     async generateSimplifiedPDF(transaction, signatureInfo = null) {
         let browser = null;

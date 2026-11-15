@@ -8,7 +8,7 @@ router.get('/', async (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
     const announcements = await PublicAnnouncement.find()
-      .sort({ publishedAt: -1, _id: -1 })
+      .sort({ publishedAt: -1 })
       .limit(limit)
       .select('title body publishedAt createdAt');
 

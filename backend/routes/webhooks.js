@@ -1,7 +1,30 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const ChurchDocument = require('../models/ChurchDocument');
 const { uploadToBlob } = require('../utils/blob');
+
+router.get('/whatsapp', (req, res) => {
+  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN;
+  const mode = req.query['hub.mode'];
+  const providedToken = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+
+  if (!expectedToken) {
+    return res.status(503).send('WhatsApp webhook verification is not configured.');
+  }
+  if (mode !== 'subscribe' || typeof providedToken !== 'string' || typeof challenge !== 'string') {
+    return res.sendStatus(400);
+  }
+
+  const expected = Buffer.from(expectedToken);
+  const provided = Buffer.from(providedToken);
+  if (expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) {
+    return res.sendStatus(403);
+  }
+
+  return res.status(200).type('text/plain').send(challenge);
+});
 
 /**
  * POST /api/webhooks/docuseal
