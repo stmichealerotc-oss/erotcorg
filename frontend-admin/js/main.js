@@ -129,7 +129,7 @@ class MainApp {
                     break;
 
                 case 'member-portal': {
-                    const memberPortal = await import('./member-portal.js?v=member-mobile-8');
+                    const memberPortal = await import('./member-portal.js?v=member-mobile-9');
                     await memberPortal.initMemberPortal();
                     break;
                 }
@@ -458,7 +458,7 @@ class MainApp {
 
         appContainer.classList.add('member-portal-mode');
         try {
-            const response = await fetch('pages/member-portal.html?v=member-mobile-8');
+            const response = await fetch('pages/member-portal.html?v=member-mobile-9');
             if (!response.ok) {
                 throw new Error(`Failed to load the member portal (${response.status}).`);
             }

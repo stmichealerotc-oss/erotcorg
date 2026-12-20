@@ -411,13 +411,13 @@ function _renderBaptismCertificate(doc, cert, eventDateStr) {
     en('Confession Priest', translatedValue('english', 'confessionFather', 'name', (bd.confessionFather && bd.confessionFather.name) || cert.officiant));
   }
 
-  function tg(label, value) {
+  function tg(label, value, valueFont = 'EthReg') {
     const LW=110, VX=RC+LW+5, VW=CW-LW-5;
     const v = (value && String(value).trim()) ? String(value) : '_______________';
     // Label: Tigrinya script - use EthBold
     doc.fontSize(10).fillColor('#333').font('EthBold')
        .text(label, RC, Y, {width:LW, align:'left', lineBreak:false});
-    doc.fontSize(10).fillColor('#1a1a1a').font('EthReg')
+    doc.fontSize(10).fillColor('#1a1a1a').font(valueFont)
        .text(v, VX, Y, {width:VW, align:'left', lineBreak:false});
     doc.moveTo(VX, Y+13).lineTo(VX+VW, Y+13).strokeColor('#ccc').lineWidth(0.5).stroke();
     Y += 18;
@@ -429,13 +429,13 @@ function _renderBaptismCertificate(doc, cert, eventDateStr) {
        .text('ምስክር ጥምቀት ክርስትና', RC, Y, {width:CW, align:'center', lineBreak:false});
     Y += 24;
 
-    tg('ቀን',               eventDateStr);
+    tg('ቀን',               eventDateStr, 'Helvetica');
     tg('ስመ ጥምቀት',          translatedValue('tigrinya', 'child', 'baptismName', bd.child && (bd.child.baptismName || bd.child.fullName)));
     tg('ሙሉ ስም',             translatedValue('tigrinya', 'child', 'fullName', bd.child && bd.child.fullName));
     tg('ስም ኣቦ',             translatedValue('tigrinya', 'parents', 'fatherName', bd.parents && bd.parents.fatherName));
     tg('ስም ኣደ',             translatedValue('tigrinya', 'parents', 'motherName', bd.parents && bd.parents.motherName));
     tg('ዜግነት',              translatedValue('tigrinya', 'child', 'nationality', bd.child && bd.child.nationality));
-    tg('ዕለተ ልደት',           dob);
+    tg('ዕለተ ልደት',           dob, 'Helvetica');
     tg('ቦታ ልደት',            translatedValue('tigrinya', 'child', 'birthPlace', bd.child && bd.child.birthPlace));
     tg('ኣቦ/ኣደ ጥምቀት',       tigrinyaGodparent);
     tg('ኣቦ መናዘዝቲ',          translatedValue('tigrinya', 'confessionFather', 'name', (bd.confessionFather && bd.confessionFather.name) || cert.officiant));

@@ -12,29 +12,7 @@ try {
 const moment = require('moment');
 const mongoose = require('mongoose');
 const { authenticateToken } = require('../middleware/auth');
-
-function parseDateValue(value) {
-  if (!value) return null;
-
-  if (value instanceof Date && !isNaN(value.getTime())) {
-    return value;
-  }
-
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    const slashMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
-    if (slashMatch) {
-      const [, day, month, year] = slashMatch;
-      const parsed = new Date(Number(year), Number(month) - 1, Number(day));
-      if (!isNaN(parsed.getTime())) return parsed;
-    }
-
-    const parsed = new Date(trimmed);
-    if (!isNaN(parsed.getTime())) return parsed;
-  }
-
-  return null;
-}
+const { parseDateValue, buildDateQuery } = require('../utils/dateRange');
 
 // Apply authentication to all accounting routes
 router.use(authenticateToken);
@@ -70,18 +48,8 @@ router.get('/', async (req, res) => {
     const toDate = dateTo || endDate;
     
     if (fromDate || toDate) {
-      query.date = {};
-      const fromDateParsed = parseDateValue(fromDate);
-      const toDateParsed = parseDateValue(toDate);
-
-      if (fromDateParsed) {
-        query.date.$gte = fromDateParsed;
-      }
-      if (toDateParsed) {
-        const endOfDay = new Date(toDateParsed);
-        endOfDay.setHours(23, 59, 59, 999);
-        query.date.$lte = endOfDay;
-      }
+      const dateQuery = buildDateQuery(fromDate, toDate);
+      if (dateQuery) query.date = dateQuery;
     }
     
     // Category filter
@@ -449,14 +417,8 @@ router.get('/member/:memberId', async (req, res) => {
     
     // Add date filters
     if (dateFrom || dateTo) {
-      query.date = {};
-      if (dateFrom) query.date.$gte = new Date(dateFrom);
-      if (dateTo) {
-        // End of the day for dateTo (23:59:59.999)
-        const endOfDay = new Date(dateTo);
-        endOfDay.setHours(23, 59, 59, 999);
-        query.date.$lte = endOfDay;
-      }
+      const dateQuery = buildDateQuery(dateFrom, dateTo);
+      if (dateQuery) query.date = dateQuery;
     }
     
     // Add category filter
@@ -617,7 +579,7 @@ router.post('/send-receipt/:transactionId', async (req, res) => {
       html: emailHTML,
       attachments: [
         {
-          filename: `Receipt_${transaction._id.toString().substring(18)}_${new Date().toISOString().split('T')[0]}.pdf`,
+          filename: `Receipt_${transaction.transactionNumber || transaction._id.toString().substring(18)}_${new Date().toISOString().split('T')[0]}.pdf`,
           content: pdfBuffer,
           contentType: 'application/pdf'
         }
@@ -761,7 +723,7 @@ router.post('/send-receipt-email/:transactionId', async (req, res) => {
             <h3 style="margin-top: 0; color: #4a6fa5;">Receipt Details</h3>
             <div class="detail-row">
               <span class="detail-label">Receipt Number:</span>
-              <span class="detail-value">${transaction._id.toString().substring(18)}</span>
+              <span class="detail-value">${transaction.transactionNumber || transaction._id.toString().substring(18)}</span>
             </div>
             <div class="detail-row">
               <span class="detail-label">Transaction Date:</span>
@@ -820,7 +782,7 @@ router.post('/send-receipt-email/:transactionId', async (req, res) => {
     if (pdfBuffer) {
       emailOptions.attachments = [
         {
-          filename: `Receipt_${transaction._id.toString().substring(18)}_${new Date().toISOString().split('T')[0]}.pdf`,
+          filename: `Receipt_${transaction.transactionNumber || transaction._id.toString().substring(18)}_${new Date().toISOString().split('T')[0]}.pdf`,
           content: pdfBuffer,
           contentType: 'application/pdf'
         }
@@ -890,7 +852,7 @@ router.get('/generate-pdf-receipt/:transactionId', async (req, res) => {
 
     // Set response headers for PDF download
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="Receipt_${transaction._id.toString().substring(18)}_${new Date().toISOString().split('T')[0]}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="Receipt_${transaction.transactionNumber || transaction._id.toString().substring(18)}_${new Date().toISOString().split('T')[0]}.pdf"`); 
     res.setHeader('Content-Length', pdfBuffer.length);
 
     // Send PDF

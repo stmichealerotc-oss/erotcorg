@@ -32,7 +32,7 @@ export default function Home() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {[
             { icon: '📅', title: 'Daily Lectionary (ግጻዌ)', desc: 'All 9 daily slots in one view — morning psalm through liturgy Gospel and appointed Anaphora' },
-            { icon: '📖', title: 'Reader Mode', desc: "Sequential reading with language switching between Ge'ez, Tigrinya, and English" },
+            { icon: '📖', title: 'Reader Mode', desc: "Sequential reading that follows the app-wide language selection" },
             { icon: '🔀', title: 'Study Mode', desc: '3-column parallel view to compare translations side-by-side' },
             { icon: '🎬', title: 'Projector Mode', desc: 'Fullscreen display with role-based coloring for church presentations' },
           ].map(f => (

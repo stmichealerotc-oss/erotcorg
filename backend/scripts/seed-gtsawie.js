@@ -47,6 +47,8 @@ const GEZ_NUMS = [
   '፳፩','፳፪','፳፫','፳፬','፳፭','፳፮','፳፯','፳፰','፳፱','፴',
 ];
 
+const ENGLISH_TEMPLATE = require('./gtsawie-english-template.json');
+
 // ── Helper: build one block from a day entry ──────────────────────────────────
 // slots: { 1: text, 2: text, ..., 9: text }
 function buildBlock(bookId, month, day, slots) {
@@ -68,6 +70,11 @@ function buildBlock(bookId, month, day, slots) {
     anaphora:      slots[9] || '',
   });
 
+  const english = ENGLISH_TEMPLATE.months[month]?.[String(day)] || {};
+  const englishSlots = Object.fromEntries(
+    Object.entries(english).filter(([, text]) => typeof text === 'string' && text.trim())
+  );
+
   return {
     blockId,
     bookId,
@@ -76,7 +83,12 @@ function buildBlock(bookId, month, day, slots) {
     order:     day,           // 1..30 — one block per day
     type:      'reading',
     role:      'daily',
-    translations: { gez: structured },
+    translations: {
+      gez: structured,
+      ...(Object.keys(englishSlots).length > 0
+        ? { en: JSON.stringify(englishSlots) }
+        : {}),
+    },
     isRubric:     false,
     isResponsive: false,
     metadata: {
@@ -104,7 +116,7 @@ const RAW_DAYS = [
     4:'ጳውሎስ: 1 ቆሮንቶስ 1:1-10',
     5:'ሐዋርያት: 1 ጴጥሮስ 4:12-19',
     6:'ግብረ ሐዋርያት: ግብረ ሐዋርያት 2:1-13',
-    7:'ቅዳሴ ምስባክ: መዝሙር 30:15-16 — አድኅነኒ እምእደዊሆሙ ለጸላእትየ፤ ወአውጽኣ እሞቅሕ ለነፍስየ፤ ከመ አግነይ ለስምከ እግዚእ።',
+    7:'ቅዳሴ ምስባክ: መዝሙር 141:6-7 — አድኅነኒ እምእደዊሆሙ ለጸላእትየ፤ ወአውጽኣ እሞቅሕ ለነፍስየ፤ ከመ አግነይ ለስምከ እግዚእ።',
     8:'ዘቅዳሴ ወንጌል: ማቴዎስ 14:1-12',
     9:'ቅዳሴ: ዘወልደ ነጐድጓድ (ዘሐዋርያት)',
   }},

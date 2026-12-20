@@ -10,6 +10,7 @@ const CATEGORIES = [
   { value: 'synaxar',  label: 'Synaxar (ስንክሳር)',      icon: '📖' },
   { value: 'seatat',   label: 'Seatat (ሰዓታት)',        icon: '🕐' },
   { value: 'bible',    label: 'Bible (መጽሐፍ ቅዱስ)',     icon: '📜' },
+  { value: 'other',    label: 'Other',                    icon: '📚' },
 ];
 
 export default function BooksPage() {

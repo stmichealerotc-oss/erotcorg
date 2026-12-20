@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { isAdmin, logout } from '@/lib/auth';
+import { getAuthHeaders, isAdmin, logout } from '@/lib/auth';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -35,6 +35,7 @@ interface VolunteerProfile {
   availability: string;
   notes?: string;
   status: 'pending' | 'active' | 'inactive';
+  emailVerifiedAt?: string | null;
   stats: { tasksCompleted: number; blocksEntered: number };
   registeredAt: string;
 }
@@ -42,6 +43,8 @@ interface VolunteerProfile {
 export default function AdminVolunteersPage() {
   const [volunteers, setVolunteers] = useState<VolunteerProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState('');
+  const [messageIsError, setMessageIsError] = useState(false);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const router = useRouter();
@@ -53,20 +56,42 @@ export default function AdminVolunteersPage() {
 
   const fetchVolunteers = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/volunteers`);
+      const res = await fetch(`${API_BASE}/api/volunteers`, { headers: getAuthHeaders() });
       const data = await res.json();
-      if (data.success) setVolunteers(data.data);
-    } catch { /* ignore */ }
+      if (data.success) {
+        setVolunteers(data.data);
+      } else {
+        setMessage(data.message || data.error || 'Could not load volunteer profiles');
+        setMessageIsError(true);
+      }
+    } catch {
+      setMessage('Could not reach the server while loading volunteers');
+      setMessageIsError(true);
+    }
     setLoading(false);
   };
 
   const updateStatus = async (email: string, status: string) => {
-    await fetch(`${API_BASE}/api/volunteers/${encodeURIComponent(email)}/status`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status })
-    });
-    fetchVolunteers();
+    setMessage('');
+    setMessageIsError(false);
+    try {
+      const res = await fetch(`${API_BASE}/api/volunteers/${encodeURIComponent(email)}/status`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ status })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setMessage(data.message || 'Could not update volunteer status');
+        setMessageIsError(true);
+        return;
+      }
+      setMessage(status === 'active' ? data.message || 'Volunteer approved' : '');
+      await fetchVolunteers();
+    } catch {
+      setMessage('Could not reach the server while updating volunteer status');
+      setMessageIsError(true);
+    }
   };
 
   const taskSizeLabel = (hours: number) => {
@@ -117,6 +142,14 @@ export default function AdminVolunteersPage() {
           </div>
         </div>
 
+        {message && (
+          <div className={`px-4 py-3 rounded-lg text-sm border ${
+            messageIsError ? 'bg-red-50 border-red-200 text-red-700' : 'bg-green-50 border-green-200 text-green-700'
+          }`}>
+            {message}
+          </div>
+        )}
+
         {/* Filters */}
         <div className="bg-white rounded-xl shadow-sm p-4 flex gap-3 flex-wrap">
           <input
@@ -163,6 +196,11 @@ export default function AdminVolunteersPage() {
                     <div className="flex flex-col items-end gap-1">
                       <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${statusColor(v.status)}`}>
                         {v.status}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                        v.emailVerifiedAt ? 'bg-green-50 text-green-700' : 'bg-orange-50 text-orange-700'
+                      }`}>
+                        {v.emailVerifiedAt ? 'Email verified' : 'Email unverified'}
                       </span>
                       <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${size.color}`}>
                         {size.label} tasks
@@ -215,14 +253,20 @@ export default function AdminVolunteersPage() {
                   {/* Actions */}
                   <div className="flex gap-2 pt-2 border-t border-gray-100">
                     {v.status === 'pending' && (
-                      <button
-                        onClick={() => updateStatus(v.email, 'active')}
-                        className="flex-1 bg-green-600 text-white py-1.5 rounded-lg text-xs font-semibold hover:bg-green-700"
-                      >
-                        ✓ Approve
-                      </button>
+                      v.emailVerifiedAt ? (
+                        <button
+                          onClick={() => updateStatus(v.email, 'active')}
+                          className="flex-1 bg-green-600 text-white py-1.5 rounded-lg text-xs font-semibold hover:bg-green-700"
+                        >
+                          ✓ Approve
+                        </button>
+                      ) : (
+                        <span className="flex-1 text-center text-xs text-orange-700 py-1.5">
+                          Awaiting email verification
+                        </span>
+                      )
                     )}
-                    {v.status === 'active' && (
+                    {v.status === 'active' && v.emailVerifiedAt && (
                       <button
                         onClick={() => router.push(`/admin/tasks?volunteer=${encodeURIComponent(v.email)}`)}
                         className="flex-1 bg-blue-600 text-white py-1.5 rounded-lg text-xs font-semibold hover:bg-blue-700"

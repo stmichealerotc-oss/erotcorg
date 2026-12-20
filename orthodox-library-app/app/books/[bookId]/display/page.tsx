@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { fetchBook, fetchBlocks, fetchBookStructure, type Book, type Block, type BookStructure } from '@/lib/realApi';
+import { useLibraryLanguage } from '@/components/LibraryLanguageProvider';
 
 const ROLE_BG: Record<string, string> = {
   priest: 'bg-yellow-700', deacon: 'bg-red-700', choir: 'bg-blue-800',
@@ -17,7 +18,7 @@ export default function DisplayPage() {
   const [structure, setStructure]   = useState<BookStructure[]>([]);
   const [blocks, setBlocks]         = useState<Block[]>([]);
   const [idx, setIdx]               = useState(0);
-  const [language, setLanguage]     = useState('ti');
+  const { language } = useLibraryLanguage();
   const [section, setSection]       = useState('');
   const [fontSize, setFontSize]     = useState(4);
   const [autoScroll, setAutoScroll] = useState(false);
@@ -30,7 +31,6 @@ export default function DisplayPage() {
       .then(([b, struct]) => {
         setBook(b);
         setStructure(struct);
-        if (b?.languages?.length) setLanguage(b.languages[0]);
         if (struct.length > 0) setSection(struct[0].sectionId);
       })
       .finally(() => setLoading(false));
@@ -87,7 +87,6 @@ export default function DisplayPage() {
   const text = t?.[language] || '';
   const bg = ROLE_BG[block?.role || ''] || 'bg-gray-900';
   const fontSizes: Record<number, string> = { 2:'text-2xl', 3:'text-3xl', 4:'text-4xl', 5:'text-5xl', 6:'text-6xl' };
-  const langs = book.languages?.length ? book.languages : ['gez','ti','en'];
 
   return (
     <>
@@ -149,15 +148,6 @@ export default function DisplayPage() {
             📑 {section || 'All'}
           </button>
         )}
-
-        <div className="flex gap-1">
-          {langs.map(lang => (
-            <button key={lang} onClick={() => setLanguage(lang)}
-              className={`px-3 py-1 text-sm rounded ${language===lang?'bg-blue-600':'bg-gray-700 hover:bg-gray-600'}`}>
-              {LANG_LABELS[lang] || lang}
-            </button>
-          ))}
-        </div>
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1">

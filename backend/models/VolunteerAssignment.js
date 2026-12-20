@@ -1,5 +1,19 @@
 const mongoose = require('mongoose');
 
+const submittedChangeSchema = new mongoose.Schema({
+  blockId: String,
+  order: Number,
+  language: String,
+  originalText: String,
+  proposedText: String,
+  originalRole: String,
+  proposedRole: String,
+  originalType: String,
+  proposedType: String,
+  originalIsRubric: Boolean,
+  proposedIsRubric: Boolean
+}, { _id: false });
+
 const volunteerAssignmentSchema = new mongoose.Schema({
   assignmentId: { type: String, required: true, unique: true, index: true },
 
@@ -14,6 +28,8 @@ const volunteerAssignmentSchema = new mongoose.Schema({
   startOrder: { type: Number, required: true },
   endOrder:   { type: Number, required: true },
   language:   { type: String, default: 'all' }, // open string - any language code
+  mode:       { type: String, enum: ['entry', 'review'], default: 'entry' },
+  submittedChanges: { type: [submittedChangeSchema], default: [] },
   // Task sizing (auto-computed from verse range)
   taskSize: { type: String, enum: ['small','medium','large'], default: 'small' },
 

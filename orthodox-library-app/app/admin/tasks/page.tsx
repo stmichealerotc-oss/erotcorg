@@ -2,10 +2,10 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { isAdmin, logout, getCurrentUser } from '@/lib/auth';
+import { getAuthHeaders, getToken, isAdmin, logout, getCurrentUser } from '@/lib/auth';
 import {
   fetchBooks, fetchBook, fetchBookStructure, fetchBookProgress,
-  updateBookLanguages, createBulkTasks,
+  updateBookLanguages, createBulkTasks, reviewAssignment,
   assignVolunteer, deleteAssignment,
   type Book, type Assignment, type BookProgress, type BookStructure
 } from '@/lib/realApi';
@@ -17,6 +17,7 @@ const CATEGORIES = [
   { value: 'synaxar',  label: 'Synaxar',  icon: '📖' },
   { value: 'seatat',   label: 'Seatat',   icon: '🕐' },
   { value: 'bible',    label: 'Bible',    icon: '📜' },
+  { value: 'other',    label: 'Other',    icon: '📚' },
 ];
 
 const COMMON_LANGS: Record<string, string> = {
@@ -42,7 +43,7 @@ interface VolunteerProfile {
   _id: string; name: string; email: string;
   languages: string[]; languageProficiency: Record<string, string>;
   hoursPerWeek: number; taskSizePreference: string;
-  status: string; stats: { tasksCompleted: number };
+  status: string; emailVerifiedAt?: string | null; stats: { tasksCompleted: number };
 }
 
 type RightPanel = 'none' | 'create' | 'assign' | 'languages' | 'newbook';
@@ -63,11 +64,13 @@ export default function AdminTasksPage() {
   const [selectedTasks, setSelectedTasks] = useState<Set<string>>(new Set());
   const [bookLanguages, setBookLanguages] = useState<string[]>([]);
   const [newLangCode, setNewLangCode] = useState('');
+  const [reviewingTask, setReviewingTask] = useState<Assignment | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
 
   // Task creation form
   const [taskForm, setTaskForm] = useState({
     sectionId: '', subtitle: '', startOrder: 1, endOrder: 10,
-    language: 'gez', taskCount: 5, notes: ''
+    language: 'gez', mode: 'entry' as 'entry' | 'review', taskCount: 5, notes: ''
   });
 
   // New book form
@@ -80,7 +83,6 @@ export default function AdminTasksPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const { getToken } = await import('@/lib/auth');
       const res = await fetch(`${API_BASE}/api/orthodox-library/books`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
@@ -97,6 +99,27 @@ export default function AdminTasksPage() {
       }
     } catch { setMessage('❌ Failed to create book'); }
     setLoading(false);
+  };
+
+  const handleReviewDecision = async (decision: 'approve' | 'reject') => {
+    if (!reviewingTask) return;
+    const { getToken } = await import('@/lib/auth');
+    const token = getToken();
+    if (!token) {
+      setMessage('❌ Your admin session has expired. Please sign in again.');
+      return;
+    }
+
+    setReviewLoading(true);
+    const success = await reviewAssignment(reviewingTask.assignmentId, decision, token);
+    if (success) {
+      setMessage(decision === 'approve' ? '✅ Review suggestions approved' : '✅ Suggestions rejected; task returned to the volunteer');
+      setReviewingTask(null);
+      if (selectedBook) setProgress(await fetchBookProgress(selectedBook._id));
+    } else {
+      setMessage('❌ Could not process this review. Please try again.');
+    }
+    setReviewLoading(false);
   };
 
   const loadBooks = useCallback(async (cat: string) => {
@@ -131,10 +154,26 @@ export default function AdminTasksPage() {
 
   const loadVolunteers = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/volunteers?status=active`);
+      const res = await fetch(`${API_BASE}/api/volunteers?status=active`, { headers: getAuthHeaders() });
       const data = await res.json();
-      if (data.success) setVolunteers(data.data);
-    } catch { /* ignore */ }
+      if (data.success) {
+        const approved = data.data.filter((volunteer: VolunteerProfile) => Boolean(volunteer.emailVerifiedAt));
+        setVolunteers(approved);
+        const requestedEmail = new URLSearchParams(window.location.search).get('volunteer')?.toLowerCase();
+        const requestedVolunteer = approved.find((volunteer: VolunteerProfile) =>
+          volunteer.email.toLowerCase() === requestedEmail
+        );
+        if (requestedVolunteer) {
+          setSelectedVolunteer(requestedVolunteer);
+          setPanel('assign');
+          setMessage(`Select unassigned tasks, then confirm assignment to ${requestedVolunteer.name}.`);
+        }
+      } else {
+        setMessage(data.message || data.error || 'Could not load approved volunteers');
+      }
+    } catch {
+      setMessage('Could not reach the server while loading approved volunteers');
+    }
   }, []);
 
   useEffect(() => {
@@ -169,6 +208,7 @@ export default function AdminTasksPage() {
       totalVerses: taskForm.endOrder - taskForm.startOrder + 1,
       taskCount: taskForm.taskCount,
       language: taskForm.language,
+      mode: taskForm.mode,
       notes: taskForm.notes
     });
     if (tasks.length > 0) {
@@ -187,11 +227,17 @@ export default function AdminTasksPage() {
     if (!selectedVolunteer || selectedTasks.size === 0) return;
     setLoading(true);
     let done = 0;
+    let notificationFailures = 0;
     for (const id of selectedTasks) {
-      const ok = await assignVolunteer(id, selectedVolunteer.email, selectedVolunteer.name);
-      if (ok) done++;
+      const result = await assignVolunteer(id, selectedVolunteer.email, selectedVolunteer.name);
+      if (result.success) {
+        done++;
+        if (!result.notificationSent) notificationFailures++;
+      }
     }
-    setMessage(`✅ Assigned ${done} task(s) to ${selectedVolunteer.name}`);
+    setMessage(notificationFailures
+      ? `✅ Assigned ${done} task(s) to ${selectedVolunteer.name}; email notification failed for ${notificationFailures}.`
+      : `✅ Assigned ${done} task(s) to ${selectedVolunteer.name} and sent notifications.`);
     setSelectedTasks(new Set()); setSelectedVolunteer(null); setPanel('none');
     if (selectedBook) { const prog = await fetchBookProgress(selectedBook._id); setProgress(prog); }
     setLoading(false);
@@ -274,6 +320,67 @@ export default function AdminTasksPage() {
                       book.status === 'draft' ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-500'
                     }`}>{book.status}</span>
                   )}
+
+                  {reviewingTask && (
+                    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+                      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+                        <div className="sticky top-0 bg-white border-b px-5 py-4 flex items-start justify-between">
+                          <div>
+                            <h2 className="font-bold text-lg text-gray-900">Review volunteer suggestions</h2>
+                            <p className="text-sm text-gray-500">
+                              {reviewingTask.bookTitle} · {reviewingTask.sectionId} · {COMMON_LANGS[reviewingTask.language] || reviewingTask.language}
+                            </p>
+                          </div>
+                          <button onClick={() => setReviewingTask(null)} className="text-gray-400 hover:text-gray-700 text-xl">×</button>
+                        </div>
+
+                        <div className="p-5 space-y-4">
+                          {(reviewingTask.submittedChanges || []).length === 0 ? (
+                            <p className="text-sm text-gray-600">The volunteer reviewed the assigned range and suggested no corrections.</p>
+                          ) : (reviewingTask.submittedChanges || []).map(change => (
+                            <div key={change.blockId} className="border border-gray-200 rounded-lg p-4">
+                              <div className="font-semibold text-sm text-gray-800 mb-3">Block {change.order}</div>
+                              <div className="grid md:grid-cols-2 gap-3">
+                                <div>
+                                  <p className="text-xs font-semibold text-gray-500 mb-1">Current text</p>
+                                  <pre className="whitespace-pre-wrap break-words text-sm bg-gray-50 rounded p-3 font-sans">{change.originalText}</pre>
+                                </div>
+                                <div>
+                                  <p className="text-xs font-semibold text-blue-700 mb-1">Suggested text</p>
+                                  <pre className="whitespace-pre-wrap break-words text-sm bg-blue-50 rounded p-3 font-sans">{change.proposedText}</pre>
+                                </div>
+                              </div>
+                              {(change.originalRole !== change.proposedRole ||
+                                change.originalType !== change.proposedType ||
+                                change.originalIsRubric !== change.proposedIsRubric) && (
+                                <p className="text-xs text-gray-600 mt-3">
+                                  Metadata: {change.originalRole || 'no role'} / {change.originalType} → {change.proposedRole || 'no role'} / {change.proposedType}
+                                  {change.originalIsRubric !== change.proposedIsRubric && ` · rubric ${change.originalIsRubric ? 'yes' : 'no'} → ${change.proposedIsRubric ? 'yes' : 'no'}`}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="sticky bottom-0 bg-white border-t px-5 py-4 flex justify-end gap-3">
+                          <button
+                            onClick={() => handleReviewDecision('reject')}
+                            disabled={reviewLoading}
+                            className="px-4 py-2 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Reject &amp; return
+                          </button>
+                          <button
+                            onClick={() => handleReviewDecision('approve')}
+                            disabled={reviewLoading}
+                            className="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
+                          >
+                            {reviewLoading ? 'Saving...' : 'Approve suggestions'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 {book.titleGez && <p className="text-xs text-gray-400">{book.titleGez}</p>}
               </button>
@@ -301,7 +408,7 @@ export default function AdminTasksPage() {
                         try {
                           const res = await fetch(`${API_BASE}/api/orthodox-library/books/${selectedBook._id}`, {
                             method: 'PUT',
-                            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('orthlib_token')}` },
+                            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
                             body: JSON.stringify({ status: newStatus })
                           });
                           const data = await res.json();
@@ -475,6 +582,11 @@ export default function AdminTasksPage() {
                               <span className="text-xs bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">
                                 {COMMON_LANGS[task.language] || task.language}
                               </span>
+                              {task.mode === 'review' && (
+                                <span className="text-xs bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded border border-purple-200">
+                                  Proofreading
+                                </span>
+                              )}
                             </div>
                             {task.volunteerName
                               ? <p className="text-xs text-gray-500 mt-0.5">👤 {task.volunteerName}</p>
@@ -486,6 +598,14 @@ export default function AdminTasksPage() {
                               </div>
                             )}
                           </div>
+                          {task.mode === 'review' && task.status === 'completed' && (
+                            <button
+                              onClick={e => { e.stopPropagation(); setReviewingTask(task); }}
+                              className="text-xs px-2 py-1 rounded border border-blue-200 text-blue-700 hover:bg-blue-50 flex-shrink-0"
+                            >
+                              Review ({task.submittedChanges?.length || 0})
+                            </button>
+                          )}
                           <span className={`text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${STATUS_COLOR[task.status]}`}>{task.status}</span>
                           <button onClick={e => { e.stopPropagation(); deleteAssignment(task.assignmentId).then(() => fetchBookProgress(selectedBook!._id).then(setProgress)); }}
                             className="text-gray-300 hover:text-red-500 flex-shrink-0 text-lg leading-none">×</button>
@@ -582,13 +702,29 @@ export default function AdminTasksPage() {
                   </div>
 
                   <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Task type</label>
+                    <select
+                      value={taskForm.mode}
+                      onChange={e => setTaskForm({
+                        ...taskForm,
+                        mode: e.target.value as 'entry' | 'review',
+                        language: e.target.value === 'review' && taskForm.language === 'all' ? 'gez' : taskForm.language
+                      })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="entry">Transcribe new content</option>
+                      <option value="review">Review imported content</option>
+                    </select>
+                  </div>
+
+                  <div>
                     <label className="block text-xs font-medium text-gray-600 mb-1">Language</label>
                     <select value={taskForm.language} onChange={e => setTaskForm({...taskForm, language: e.target.value})}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500">
                       {(bookLanguages.length > 0 ? bookLanguages : ['gez','ti','en']).map(l => (
                         <option key={l} value={l}>{COMMON_LANGS[l] || l}</option>
                       ))}
-                      <option value="all">All Languages</option>
+                      {taskForm.mode === 'entry' && <option value="all">All Languages</option>}
                     </select>
                   </div>
 

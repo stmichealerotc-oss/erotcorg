@@ -60,7 +60,7 @@ export default function BookPage() {
         <Link href={`/books/${bookId}/reader`} className="group bg-white rounded-xl border-2 border-transparent hover:border-blue-500 p-6 hover:shadow-lg transition">
           <div className="text-5xl mb-4">📖</div>
           <h3 className="text-xl font-bold mb-2 group-hover:text-blue-600">Reader Mode</h3>
-          <p className="text-gray-500 text-sm mb-4">Sequential reading with language switching</p>
+          <p className="text-gray-500 text-sm mb-4">Sequential reading using the app-wide language selection</p>
           <div className="w-full bg-blue-600 text-white py-2 rounded-lg text-center font-semibold text-sm">Open Reader</div>
         </Link>
         <Link href={`/books/${bookId}/study`} className="group bg-white rounded-xl border-2 border-transparent hover:border-orange-500 p-6 hover:shadow-lg transition">

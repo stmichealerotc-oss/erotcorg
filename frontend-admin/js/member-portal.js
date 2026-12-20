@@ -159,6 +159,8 @@ class MemberPortal {
         this.transactions = [];
         this.notifications = [];
         this.publicAnnouncements = [];
+        this.announcementsUpdatedAt = null;
+        this.refreshingAnnouncements = false;
         this.titheStatus = null;
         this.memberCard = null;
         this.notificationSettings = {
@@ -287,6 +289,7 @@ class MemberPortal {
                 this.errors.publicAnnouncements = publicResult.reason.message || 'Could not load church announcements.';
                 console.error('Public announcements load failed:', publicResult.reason);
             }
+            this.announcementsUpdatedAt = new Date();
 
             if (cardResult.status === 'fulfilled') {
                 this.memberCard = cardResult.value.card || null;
@@ -645,7 +648,16 @@ class MemberPortal {
         ];
         return `
             <section class="member-portal-card">
-                <h2>Announcements</h2>
+                <div class="member-portal-section-heading">
+                    <div>
+                        <h2>Notifications &amp; announcements</h2>
+                        <p class="member-portal-muted">Personal alerts and church website updates.</p>
+                        ${this.announcementsUpdatedAt ? `<p class="member-portal-muted">Checked ${this.announcementsUpdatedAt.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}</p>` : ''}
+                    </div>
+                    <button class="member-portal-quick-action" type="button" data-member-action="refresh-announcements" ${this.refreshingAnnouncements ? 'disabled' : ''}>
+                        ${this.refreshingAnnouncements ? 'Refreshing…' : 'Refresh'}
+                    </button>
+                </div>
                 ${this.errors.notifications || this.errors.publicAnnouncements ? `<p class="member-portal-error">${escapeMemberPortalText([this.errors.notifications, this.errors.publicAnnouncements].filter(Boolean).join(' '))} <button class="member-portal-link" type="button" data-member-action="refresh">Try again</button></p>` : ''}
                 <div class="member-portal-filter-list">
                     ${filters.map(([value, label]) => `<button type="button" class="member-portal-filter ${this.announcementFilter === value ? 'active' : ''}" data-member-action="announcement-filter" data-filter="${value}">${label} (${value === 'all' ? announcements.length : announcements.filter(item => this.announcementCategory(item) === value).length})</button>`).join('')}
@@ -660,6 +672,41 @@ class MemberPortal {
                         ${notification.priority === 'high' || notification.type === 'urgent' ? '<span class="member-portal-priority">URGENT</span>' : ''}
                     </article>`).join('') : '<p class="member-portal-empty">No announcements yet.</p>'}
             </section>`;
+    }
+
+    async refreshAnnouncements() {
+        if (this.refreshingAnnouncements) return;
+        this.refreshingAnnouncements = true;
+        this.render();
+
+        const [notificationsResult, publicResult] = await Promise.allSettled([
+            this.request('/notifications/mine?limit=50').then(response => response.json()),
+            this.request('/announcements?limit=50').then(response => response.json()),
+        ]);
+
+        if (notificationsResult.status === 'fulfilled') {
+            this.notifications = Array.isArray(notificationsResult.value.notifications)
+                ? notificationsResult.value.notifications
+                : [];
+            this.errors.notifications = '';
+        } else {
+            this.errors.notifications = notificationsResult.reason.message || 'Could not load member notifications.';
+            console.error('Member notification refresh failed:', notificationsResult.reason);
+        }
+
+        if (publicResult.status === 'fulfilled') {
+            this.publicAnnouncements = Array.isArray(publicResult.value.announcements)
+                ? publicResult.value.announcements.map(announcement => ({ ...announcement, type: 'announcement', source: 'website' }))
+                : [];
+            this.errors.publicAnnouncements = '';
+        } else {
+            this.errors.publicAnnouncements = publicResult.reason.message || 'Could not load church announcements.';
+            console.error('Public announcement refresh failed:', publicResult.reason);
+        }
+
+        this.announcementsUpdatedAt = new Date();
+        this.refreshingAnnouncements = false;
+        this.render();
     }
 
     renderCalendar() {
@@ -783,6 +830,8 @@ class MemberPortal {
             await window.authSystem?.logout();
         } else if (action.dataset.memberAction === 'refresh') {
             await this.load();
+        } else if (action.dataset.memberAction === 'refresh-announcements') {
+            await this.refreshAnnouncements();
         } else if (action.dataset.memberAction === 'receipt') {
             await this.downloadPdf(
                 `/members/me/giving/receipt/${encodeURIComponent(action.dataset.transactionId)}`,

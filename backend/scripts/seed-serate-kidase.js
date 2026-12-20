@@ -391,4 +391,9 @@ async function main() {
   process.exit(0);
 }
 
-main().catch(e => { console.error('\nERR:', e.message); process.exit(1); });
+if (process.env.ALLOW_DESTRUCTIVE_LEGACY_SERATE_SEED === 'true') {
+  main().catch(e => { console.error('\nERR:', e.message); process.exit(1); });
+} else {
+  console.error('This legacy seed clears existing content. Use scripts/import-kidase-pdf.js instead.');
+  process.exitCode = 1;
+}

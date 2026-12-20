@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import type { Language } from '@/models/types';
+import { useLibraryLanguage } from '@/components/LibraryLanguageProvider';
+import { languageNames } from '@/lib/utils';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const BOOK_ID  = '6a9e555a1bb1f932d6b8f3f9';
@@ -106,13 +109,13 @@ function BibleChip({ text, label }: { text: string; label?: string }) {
   if (parsed.bookId) {
     return (
       <Link href={`/books/${parsed.bookId}`}
-        className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-xs hover:bg-blue-100 transition">
+        className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-xs hover:bg-blue-100 transition">
         📖 {display}
       </Link>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-50 text-gray-600 border border-gray-200 rounded-full text-xs">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 bg-gray-50 text-gray-600 border border-gray-200 rounded-full text-xs">
       📖 {display}
     </span>
   );
@@ -121,7 +124,7 @@ function BibleChip({ text, label }: { text: string; label?: string }) {
 function SaintChip({ name }: { name: string }) {
   // In future: link to Synaxar book by saint name
   return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-full text-xs">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-full text-xs">
       ✝ {name}
     </span>
   );
@@ -132,13 +135,13 @@ function AnaphoraChip({ text }: { text: string }) {
   if (bookId) {
     return (
       <Link href={`/books/${bookId}`}
-        className="inline-flex items-center gap-1 px-3 py-1.5 bg-yellow-50 text-yellow-800 border border-yellow-300 rounded-full text-sm font-medium hover:bg-yellow-100 transition">
+        className="inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 bg-yellow-50 text-yellow-800 border border-yellow-300 rounded-full text-xs sm:text-sm font-medium hover:bg-yellow-100 transition">
         ⛪ {name}
       </Link>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-gray-50 text-gray-700 border border-gray-200 rounded-full text-sm">
+    <span className="inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 bg-gray-50 text-gray-700 border border-gray-200 rounded-full text-xs sm:text-sm">
       ⛪ {name}
     </span>
   );
@@ -146,13 +149,32 @@ function AnaphoraChip({ text }: { text: string }) {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 type DayData = Record<string, string>;
+type DayTranslations = Record<Language, DayData | null>;
+
+function parseDayData(value: unknown): DayData | null {
+  let parsed = value;
+  if (typeof parsed === "string") {
+    if (!parsed) return null;
+    try {
+      parsed = JSON.parse(parsed) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const entries = Object.entries(parsed);
+  if (entries.length === 0 || entries.some(([, text]) => typeof text !== "string")) return null;
+  return Object.fromEntries(entries);
+}
 
 export default function GtsawiePage() {
   const [month,   setMonth]   = useState(MONTHS[0]);
   const [day,     setDay]     = useState(1);
-  const [data,    setData]    = useState<DayData | null>(null);
+  const [dayData, setDayData] = useState<DayTranslations>({ gez: null, ti: null, en: null });
+  const { language } = useLibraryLanguage();
   const [loading, setLoading] = useState(true);
   const [seeded,  setSeeded]  = useState<Set<string>>(new Set());
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/orthodox-library/books/${BOOK_ID}/sections`)
@@ -163,7 +185,7 @@ export default function GtsawiePage() {
 
   const loadDay = useCallback(async (m: string, d: number) => {
     setLoading(true);
-    setData(null);
+    setDayData({ gez: null, ti: null, en: null });
     const sub = GEZ[d - 1];
     if (!sub) { setLoading(false); return; }
     try {
@@ -173,15 +195,12 @@ export default function GtsawiePage() {
       const json = await res.json();
       if (json.success && json.data?.length > 0) {
         const raw = json.data[0].translations;
-        // The seed stores all 9 slots as a JSON string in translations.gez
-        // After .lean(), Mongoose Map comes back as a plain object: { gez: '{"commemoration":...}' }
-        let parsed: DayData = {};
-        try {
-          const gezStr = typeof raw === 'string' ? raw
-            : (raw?.gez ?? '');
-          if (gezStr) parsed = JSON.parse(gezStr) as DayData;
-        } catch { parsed = {}; }
-        setData(parsed);
+        const translations = typeof raw === "string" ? { gez: raw } : raw;
+        setDayData({
+          gez: parseDayData(translations?.gez),
+          ti: parseDayData(translations?.ti),
+          en: parseDayData(translations?.en),
+        });
       }
     } catch { /* ignore */ }
     setLoading(false);
@@ -203,74 +222,96 @@ export default function GtsawiePage() {
     else if (mi < MONTHS.length - 1) { setMonth(MONTHS[mi+1]); setDay(1); }
   };
 
+  const displayData = dayData[language];
+
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6">
-      <Link href="/books" className="text-sm text-amber-700 hover:text-amber-900 mb-4 inline-block">← Books</Link>
+    <div className="max-w-2xl mx-auto px-3 py-3 sm:px-4 sm:py-6">
+      <Link href="/books" className="text-sm text-amber-700 hover:text-amber-900 mb-2 sm:mb-4 inline-block">← Books</Link>
 
-      {/* Month tabs */}
-      <div className="flex gap-1 flex-wrap mb-3">
-        {MONTHS.map(m => (
-          <button key={m} onClick={() => { setMonth(m); setDay(1); }}
-            className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
-              m === month ? 'bg-amber-700 text-white shadow'
-              : seeded.has(m) ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 border border-amber-300'
-              : 'bg-gray-100 text-gray-400 border border-gray-200'}`}>
-            {m}
-          </button>
-        ))}
-      </div>
-
-      {/* Day grid */}
-      <div className="flex gap-1 flex-wrap mb-5 p-3 bg-amber-50 rounded-xl border border-amber-200">
-        {Array.from({ length: maxDay }, (_, i) => i + 1).map(d => (
-          <button key={d} onClick={() => setDay(d)}
-            className={`w-8 h-8 text-xs font-medium rounded-lg transition-all ${
-              d === day ? 'bg-amber-700 text-white shadow font-bold'
-              : 'bg-white text-gray-600 hover:bg-amber-100 border border-gray-200'}`}>
-            {d}
-          </button>
-        ))}
-      </div>
-
-      {/* Day card */}
-      {loading ? (
-        <div className="text-center py-20 text-amber-700 animate-pulse">
-          <p className="text-3xl mb-2">📖</p>
-          <p>Loading {month} {GEZ[day-1]}…</p>
-        </div>
-      ) : !data ? (
-        <div className="text-center py-20 text-gray-400">
-          <p className="text-3xl mb-2">📭</p>
-          <p className="font-medium text-gray-600">{month} {GEZ[day-1]} — No data yet</p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-2xl shadow-md border border-amber-200 overflow-hidden">
-
-          {/* Header */}
-          <div className="bg-amber-700 text-white px-5 py-4 flex items-center justify-between">
+      <div className="rounded-2xl border border-amber-200 bg-white shadow-md">
+        <div className="relative z-20 rounded-t-2xl bg-amber-700 px-3 py-1.5 text-white sm:px-5 sm:py-4">
+          <div className="flex items-center justify-between">
             <button onClick={prev} disabled={isFirst} className="text-amber-200 hover:text-white disabled:opacity-30 text-xl px-1">‹</button>
-            <div className="text-center">
-              <p className="text-2xl font-bold font-serif">{GEZ[day-1]}</p>
-              <p className="text-amber-200 text-sm">{month} {day}</p>
-            </div>
+            <button
+              type="button"
+              aria-expanded={pickerOpen}
+              aria-controls="gtsawie-date-picker"
+              aria-label={`Choose date: ${GEZ[day - 1]} ${month} ${day}`}
+              onClick={() => setPickerOpen(open => !open)}
+              className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-medium text-white hover:bg-amber-600"
+            >
+              <span className="font-serif text-lg">{GEZ[day - 1]}</span>
+              <span>{month} {day}</span>
+              <span aria-hidden="true" className="text-xs text-amber-200">{pickerOpen ? '▲' : '▼'}</span>
+            </button>
             <button onClick={next} disabled={isLast} className="text-amber-200 hover:text-white disabled:opacity-30 text-xl px-1">›</button>
           </div>
 
+          {pickerOpen && (
+            <div
+              id="gtsawie-date-picker"
+              className="absolute left-1/2 top-full z-50 mt-2 grid w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 grid-cols-2 gap-3 rounded-xl border border-amber-200 bg-white p-4 text-left shadow-xl"
+            >
+              <label className="text-xs font-semibold text-gray-600">
+                Month
+                <select
+                  value={month}
+                  onChange={event => { setMonth(event.target.value); setDay(1); }}
+                  className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm text-gray-800 focus:border-amber-600 focus:outline-none focus:ring-1 focus:ring-amber-600"
+                >
+                  {MONTHS.map(m => (
+                    <option key={m} value={m}>{m}{seeded.has(m) ? ' ✓' : ''}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-gray-600">
+                Day
+                <select
+                  value={day}
+                  onChange={event => { setDay(Number(event.target.value)); setPickerOpen(false); }}
+                  className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm text-gray-800 focus:border-amber-600 focus:outline-none focus:ring-1 focus:ring-amber-600"
+                >
+                  {Array.from({ length: maxDay }, (_, i) => i + 1).map(d => (
+                    <option key={d} value={d}>{GEZ[d - 1]} · {d}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
+
+        {/* Day content */}
+        {loading ? (
+          <div className="text-center py-8 text-amber-700 animate-pulse sm:py-20">
+            <p className="text-3xl mb-2">📖</p>
+            <p>Loading {month} {GEZ[day-1]}…</p>
+          </div>
+        ) : !displayData ? (
+          <div className="text-center py-8 text-gray-400 sm:py-20">
+            <p className="text-3xl mb-2">📭</p>
+            <p className="font-medium text-gray-600">
+              {language === "gez"
+                ? `${month} ${GEZ[day-1]} — No data yet`
+                : `${languageNames[language]} translation not yet added for ${month} ${day}.`}
+            </p>
+          </div>
+        ) : (
+          <>
           {/* ── COMMEMORATION ─────────────────────────────────────────── */}
-          {data.commemoration && (
+          {displayData.commemoration && (
             <div className="border-b border-gray-100">
               <div className="flex gap-0">
                 <div className="bg-purple-600 w-1.5 flex-shrink-0" />
-                <div className="px-4 py-3 flex-1">
-                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">
+                <div className="px-3 py-2 sm:px-4 sm:py-3 flex-1">
+                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-1 sm:mb-2">
                     ✝ ዝካረ / ተዝካር <span className="font-normal normal-case text-gray-400">— Commemoration</span>
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {parseCommemoration(data.commemoration).map((name, i) => (
+                  <div className="flex flex-wrap gap-1 sm:gap-1.5">
+                    {parseCommemoration(displayData.commemoration).map((name, i) => (
                       <SaintChip key={i} name={name} />
                     ))}
                   </div>
-                  <p className="text-xs text-purple-400 mt-2 italic">
+                  <p className="hidden sm:block text-xs text-purple-400 mt-2 italic">
                     Full biography available when Synaxar is added
                   </p>
                 </div>
@@ -280,18 +321,18 @@ export default function GtsawiePage() {
 
           {/* ── MORNING PRAYER ────────────────────────────────────────── */}
           <div className="border-b border-gray-100">
-            <div className="bg-amber-50 px-4 py-2 border-b border-amber-100">
+            <div className="bg-amber-50 px-3 py-1.5 sm:px-4 sm:py-2 border-b border-amber-100">
               <p className="text-xs font-bold text-amber-800 uppercase tracking-wider">🌅 Morning Prayer — ጸሎተ ነግህ</p>
             </div>
 
             {/* Morning Psalm — show text inline */}
-            {data.misbak_negah && (() => {
-              const { ref, verse, bookId } = parseMisbak(data.misbak_negah);
+            {displayData.misbak_negah && (() => {
+              const { ref, verse, bookId } = parseMisbak(displayData.misbak_negah);
               return (
                 <div className="flex gap-0 border-b border-gray-50">
                   <div className="bg-amber-500 w-1.5 flex-shrink-0" />
-                  <div className="px-4 py-3 flex-1">
-                    <div className="flex items-center justify-between mb-1.5">
+                  <div className="px-3 py-1 sm:px-4 sm:py-3 flex-1">
+                    <div className="flex items-center justify-between mb-1">
                       <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
                         ♪ ምስባክ <span className="font-normal normal-case text-gray-400">· Psalm</span>
                       </p>
@@ -299,21 +340,21 @@ export default function GtsawiePage() {
                         <Link href={`/books/${bookId}`} className="text-xs text-blue-500 hover:underline">{ref}</Link>
                       )}
                     </div>
-                    {verse && <p className="text-sm text-gray-800 leading-relaxed italic">&ldquo;{verse}&rdquo;</p>}
+                    {verse && <p className="text-xs sm:text-sm text-gray-800 leading-snug sm:leading-relaxed italic">&ldquo;{verse}&rdquo;</p>}
                   </div>
                 </div>
               );
             })()}
 
             {/* Morning Gospel */}
-            {data.gospel_negah && (
+            {displayData.gospel_negah && (
               <div className="flex gap-0">
                 <div className="bg-blue-600 w-1.5 flex-shrink-0" />
-                <div className="px-4 py-3 flex-1 flex items-center justify-between">
+                <div className="px-3 py-1 sm:px-4 sm:py-3 flex-1 flex items-center justify-between">
                   <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
                     📖 ወንጌለ ነግህ <span className="font-normal normal-case text-gray-400">· Morning Gospel</span>
                   </p>
-                  <BibleChip text={data.gospel_negah.replace(/^ዘነግህ ወንጌል:\s*/,'')} />
+                  <BibleChip text={displayData.gospel_negah.replace(/^ዘነግህ ወንጌል:\s*/,'')} />
                 </div>
               </div>
             )}
@@ -321,57 +362,57 @@ export default function GtsawiePage() {
 
           {/* ── LITURGY ───────────────────────────────────────────────── */}
           <div>
-            <div className="bg-red-50 px-4 py-2 border-b border-red-100">
+            <div className="bg-red-50 px-3 py-1.5 sm:px-4 sm:py-2 border-b border-red-100">
               <p className="text-xs font-bold text-red-800 uppercase tracking-wider">⛪ Liturgy — ቅዳሴ</p>
             </div>
 
             {/* Pauline */}
-            {data.pauline && (
+            {displayData.pauline && (
               <div className="flex gap-0 border-b border-gray-50">
                 <div className="bg-green-700 w-1.5 flex-shrink-0" />
-                <div className="px-4 py-3 flex-1 flex items-center justify-between">
+                <div className="px-3 py-1 sm:px-4 sm:py-3 flex-1 flex items-center justify-between">
                   <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
                     📜 ጳውሎስ <span className="font-normal normal-case text-gray-400">· Epistle</span>
                   </p>
-                  <BibleChip text={data.pauline.replace(/^ጳውሎስ:\s*/,'')} />
+                  <BibleChip text={displayData.pauline.replace(/^ጳውሎስ:\s*/,'')} />
                 </div>
               </div>
             )}
 
             {/* Apostles */}
-            {data.apostles && (
+            {displayData.apostles && (
               <div className="flex gap-0 border-b border-gray-50">
                 <div className="bg-teal-600 w-1.5 flex-shrink-0" />
-                <div className="px-4 py-3 flex-1 flex items-center justify-between">
+                <div className="px-3 py-1 sm:px-4 sm:py-3 flex-1 flex items-center justify-between">
                   <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
                     📜 ሐዋርያት <span className="font-normal normal-case text-gray-400">· Apostles</span>
                   </p>
-                  <BibleChip text={data.apostles.replace(/^ሐዋርያት:\s*/,'')} />
+                  <BibleChip text={displayData.apostles.replace(/^ሐዋርያት:\s*/,'')} />
                 </div>
               </div>
             )}
 
             {/* Acts */}
-            {data.acts && (
+            {displayData.acts && (
               <div className="flex gap-0 border-b border-gray-50">
                 <div className="bg-cyan-700 w-1.5 flex-shrink-0" />
-                <div className="px-4 py-3 flex-1 flex items-center justify-between">
+                <div className="px-3 py-1 sm:px-4 sm:py-3 flex-1 flex items-center justify-between">
                   <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
                     📜 ግብረ ሐዋርያት <span className="font-normal normal-case text-gray-400">· Acts</span>
                   </p>
-                  <BibleChip text={data.acts.replace(/^ግብረ ሐዋርያት:\s*/,'')} />
+                  <BibleChip text={displayData.acts.replace(/^ግብረ ሐዋርያት:\s*/,'')} />
                 </div>
               </div>
             )}
 
             {/* Liturgy Psalm — show text inline */}
-            {data.misbak_qidat && (() => {
-              const { ref, verse, bookId } = parseMisbak(data.misbak_qidat);
+            {displayData.misbak_qidat && (() => {
+              const { ref, verse, bookId } = parseMisbak(displayData.misbak_qidat);
               return (
                 <div className="flex gap-0 border-b border-gray-50">
                   <div className="bg-orange-500 w-1.5 flex-shrink-0" />
-                  <div className="px-4 py-3 flex-1">
-                    <div className="flex items-center justify-between mb-1.5">
+                  <div className="px-3 py-1 sm:px-4 sm:py-3 flex-1">
+                    <div className="flex items-center justify-between mb-1">
                       <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
                         ♪ ቅዳሴ ምስባክ <span className="font-normal normal-case text-gray-400">· Psalm</span>
                       </p>
@@ -379,41 +420,41 @@ export default function GtsawiePage() {
                         <Link href={`/books/${bookId}`} className="text-xs text-blue-500 hover:underline">{ref}</Link>
                       )}
                     </div>
-                    {verse && <p className="text-sm text-gray-800 leading-relaxed italic">&ldquo;{verse}&rdquo;</p>}
+                    {verse && <p className="text-xs sm:text-sm text-gray-800 leading-snug sm:leading-relaxed italic">&ldquo;{verse}&rdquo;</p>}
                   </div>
                 </div>
               );
             })()}
 
             {/* Liturgy Gospel */}
-            {data.gospel_qidat && (
+            {displayData.gospel_qidat && (
               <div className="flex gap-0 border-b border-gray-50">
                 <div className="bg-red-600 w-1.5 flex-shrink-0" />
-                <div className="px-4 py-3 flex-1 flex items-center justify-between">
+                <div className="px-3 py-1 sm:px-4 sm:py-3 flex-1 flex items-center justify-between">
                   <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
                     📖 ዘቅዳሴ ወንጌል <span className="font-normal normal-case text-gray-400">· Gospel</span>
                   </p>
-                  <BibleChip text={data.gospel_qidat.replace(/^ዘቅዳሴ ወንጌል:\s*/,'')} />
+                  <BibleChip text={displayData.gospel_qidat.replace(/^ዘቅዳሴ ወንጌል:\s*/,'')} />
                 </div>
               </div>
             )}
 
             {/* Anaphora — linked */}
-            {data.anaphora && (
+            {displayData.anaphora && (
               <div className="flex gap-0">
                 <div className="bg-yellow-600 w-1.5 flex-shrink-0" />
-                <div className="px-4 py-4 flex-1 flex items-center justify-between">
+                <div className="px-3 py-1 sm:px-4 sm:py-4 flex-1 flex items-center justify-between">
                   <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
                     ⛪ ቅዳሴ <span className="font-normal normal-case text-gray-400">· Anaphora</span>
                   </p>
-                  <AnaphoraChip text={data.anaphora} />
+                  <AnaphoraChip text={displayData.anaphora} />
                 </div>
               </div>
             )}
           </div>
 
           {/* Footer nav */}
-          <div className="px-5 py-3 bg-gray-50 flex justify-between items-center border-t border-gray-100">
+          <div className="hidden sm:flex px-3 py-2 sm:px-5 sm:py-3 bg-gray-50 justify-between items-center border-t border-gray-100">
             <button onClick={prev} disabled={isFirst}
               className="text-xs text-gray-500 hover:text-amber-700 disabled:opacity-30">
               ‹ {day > 1 ? `${month} ${day-1}` : MONTHS[mi-1] ? `${MONTHS[mi-1]} ${DAYS_PER_MONTH[MONTHS[mi-1]]}` : ''}
@@ -424,8 +465,9 @@ export default function GtsawiePage() {
               {day < maxDay ? `${month} ${day+1}` : MONTHS[mi+1] ? `${MONTHS[mi+1]} 1` : ''} ›
             </button>
           </div>
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

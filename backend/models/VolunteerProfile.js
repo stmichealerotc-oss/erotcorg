@@ -62,6 +62,11 @@ const volunteerProfileSchema = new mongoose.Schema({
     enum: ['pending', 'active', 'inactive'],
     default: 'pending'
   },
+  emailVerifiedAt: { type: Date, default: null },
+  emailVerificationTokenHash: { type: String, select: false },
+  emailVerificationExpiresAt: { type: Date, select: false },
+  accessLinkTokenHash: { type: String, select: false },
+  accessLinkExpiresAt: { type: Date, select: false },
 
   // Stats (updated automatically)
   stats: {

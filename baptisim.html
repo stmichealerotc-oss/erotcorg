@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Baptism Certificate - ምስክር ጥምቀት ክርስትና</title>
+    <style>
+        /* --- Page Setup (Landscape) --- */
+        @page {
+            size: landscape;
+            margin: 0;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #e8e0d5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            font-family: 'Georgia', 'Times New Roman', serif;
+            padding: 30px;
+        }
+
+        /* --- The Form (input area) --- */
+        .input-form {
+            background: white;
+            padding: 25px 35px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            margin-bottom: 30px;
+            max-width: 800px;
+            width: 100%;
+        }
+        .input-form h2 {
+            text-align: center;
+            color: #8B0000;
+            margin-bottom: 15px;
+            font-size: 20px;
+        }
+        .input-form .row {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+        .input-form .field {
+            flex: 1;
+            min-width: 180px;
+        }
+        .input-form label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 3px;
+        }
+        .input-form input {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #bbb;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        /* --- Image Upload Field --- */
+        .input-form .upload-field {
+            border: 2px dashed #b8860b;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            background: #fefcf7;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .input-form .upload-field:hover {
+            background: #f5f0e8;
+            border-color: #8B0000;
+        }
+        .input-form .upload-field input[type="file"] {
+            display: none;
+        }
+        .input-form .upload-field .upload-icon {
+            font-size: 36px;
+            display: block;
+            color: #b8860b;
+        }
+        .input-form .upload-field .upload-text {
+            color: #555;
+            font-size: 14px;
+        }
+        .input-form .upload-field .file-name {
+            color: #8B0000;
+            font-weight: bold;
+            margin-top: 5px;
+            font-size: 13px;
+        }
+        .input-form .upload-preview {
+            margin-top: 8px;
+            text-align: center;
+        }
+        .input-form .upload-preview img {
+            max-height: 80px;
+            max-width: 150px;
+            border-radius: 6px;
+            border: 2px solid #b8860b;
+        }
+        .input-form button {
+            background: #8B0000;
+            color: white;
+            border: none;
+            padding: 10px 25px;
+            font-size: 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-top: 10px;
+            width: 100%;
+            font-weight: bold;
+        }
+        .input-form button:hover {
+            background: #a00000;
+        }
+
+        /* --- The Certificate (Landscape) --- */
+        .certificate {
+            width: 1100px;
+            max-width: 100%;
+            height: 780px;
+            background: #fefcf7;
+            border: 14px solid #b8860b;
+            position: relative;
+            padding: 30px 40px 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            page-break-after: avoid;
+            print-color-adjust: exact;
+            -webkit-print-color-adjust: exact;
+            overflow: hidden;
+        }
+
+        /* --- BACKGROUND IMAGE (from upload) --- */
+        .certificate-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-size: cover;
+            background-position: center;
+            opacity: 0.25;
+            pointer-events: none;
+            z-index: 0;
+            transition: background-image 0.3s ease;
+        }
+
+        /* Fallback background if no image uploaded */
+        .certificate-bg.fallback {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><path d="M100 20 L100 180 M20 100 L180 100" stroke="%23b8860b" stroke-width="3" opacity="0.08"/><circle cx="100" cy="100" r="60" stroke="%23b8860b" stroke-width="2" fill="none" opacity="0.06"/></svg>');
+            background-size: 120px 120px;
+            background-repeat: repeat;
+        }
+
+        /* Inner decorative border */
+        .certificate::before {
+            content: "";
+            position: absolute;
+            top: 18px;
+            left: 18px;
+            right: 18px;
+            bottom: 18px;
+            border: 2px solid #b8860b;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* All content sits above the background */
+        .certificate-content {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        /* --- HEADER: Church Name --- */
+        .header {
+            text-align: center;
+            border-bottom: 2px solid #b8860b;
+            padding-bottom: 8px;
+            margin-bottom: 12px;
+        }
+        .header .church-name {
+            font-size: 20px;
+            font-weight: bold;
+            color: #8B0000;
+            letter-spacing: 1px;
+            font-family: 'Times New Roman', serif;
+            line-height: 1.3;
+        }
+        .header .church-name-ti {
+            font-size: 19px;
+            font-weight: bold;
+            color: #8B0000;
+            font-family: 'Times New Roman', serif;
+            line-height: 1.3;
+        }
+
+        /* --- TWO COLUMNS: English | Tigrinya --- */
+        .columns {
+            display: flex;
+            flex: 1;
+            gap: 25px;
+            margin-top: 3px;
+        }
+
+        .column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .column-title {
+            text-align: center;
+            font-size: 20px;
+            font-weight: bold;
+            color: #8B0000;
+            border-bottom: 1px solid #b8860b;
+            padding-bottom: 4px;
+            margin-bottom: 8px;
+            letter-spacing: 2px;
+        }
+        .column-title-ti {
+            font-family: 'Times New Roman', serif;
+            font-size: 22px;
+        }
+
+        /* --- Certificate Fields --- */
+        .field-row {
+            display: flex;
+            margin-bottom: 4px;
+            line-height: 1.5;
+            font-size: 14px;
+            align-items: baseline;
+        }
+        .field-label {
+            font-weight: bold;
+            min-width: 140px;
+            color: #333;
+            font-size: 13px;
+        }
+        .field-label-ti {
+            min-width: 150px;
+            font-family: 'Times New Roman', serif;
+            font-weight: bold;
+            color: #333;
+            font-size: 15px;
+        }
+        .field-value {
+            border-bottom: 1px solid #ccc;
+            flex: 1;
+            padding-left: 5px;
+            color: #1a1a1a;
+            font-weight: 500;
+            font-size: 14px;
+            min-height: 24px;
+        }
+        .field-value-ti {
+            border-bottom: 1px solid #ccc;
+            flex: 1;
+            padding-left: 5px;
+            color: #1a1a1a;
+            font-weight: 500;
+            font-family: 'Times New Roman', serif;
+            font-size: 16px;
+            min-height: 24px;
+        }
+
+        /* --- Signature Section (bottom) --- */
+        .signatures {
+            display: flex;
+            justify-content: space-between;
+            margin-top: auto;
+            padding-top: 10px;
+            border-top: 1px solid #b8860b;
+        }
+        .sig-block {
+            text-align: center;
+            flex: 1;
+        }
+        .sig-line {
+            width: 170px;
+            border-bottom: 1px solid #222;
+            margin: 0 auto 3px;
+            height: 30px;
+        }
+        .sig-label {
+            font-size: 11px;
+            color: #555;
+        }
+        .sig-label-ti {
+            font-size: 12px;
+            color: #555;
+            font-family: 'Times New Roman', serif;
+        }
+
+        /* Church seal */
+        .seal {
+            text-align: center;
+            font-size: 12px;
+            color: #8B0000;
+            font-weight: bold;
+        }
+        .seal-ti {
+            font-family: 'Times New Roman', serif;
+            font-size: 14px;
+        }
+        .seal-icon {
+            font-size: 28px;
+            color: #b8860b;
+        }
+        .seal-church-name {
+            font-size: 10px;
+            color: #777;
+            margin-top: 2px;
+        }
+        .seal-church-name-ti {
+            font-size: 11px;
+            color: #777;
+            font-family: 'Times New Roman', serif;
+        }
+
+        /* --- Print / Hide form --- */
+        @media print {
+            body { background: white; padding: 0; }
+            .input-form { display: none !important; }
+            .certificate {
+                width: 100%;
+                height: 100vh;
+                max-width: 100%;
+                box-shadow: none;
+                border: 12px solid #b8860b;
+                border-radius: 0;
+                margin: 0;
+                padding: 20px 30px 15px;
+            }
+            .certificate::before {
+                top: 14px;
+                left: 14px;
+                right: 14px;
+                bottom: 14px;
+            }
+            .certificate-bg {
+                opacity: 0.30 !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ============================================================ -->
+<!--  FORM: Fill in the details + UPLOAD IMAGE                    -->
+<!-- ============================================================ -->
+<div class="input-form" id="formContainer">
+    <h2>✝ Enter Baptismal Details</h2>
+    
+    <!-- Image Upload Section -->
+    <div style="margin-bottom:15px;">
+        <label style="font-size:14px;font-weight:bold;color:#333;display:block;margin-bottom:5px;">📸 Upload Baptism Photo</label>
+        <div class="upload-field" id="uploadArea" onclick="document.getElementById('imageUpload').click()">
+            <span class="upload-icon">🖼️</span>
+            <div class="upload-text">Click or drag to upload a photo from the baptism</div>
+            <div class="upload-text" style="font-size:12px;color:#999;">(JPG, PNG, or WEBP - max 5MB)</div>
+            <input type="file" id="imageUpload" accept="image/*" onchange="handleImageUpload(event)">
+            <div class="file-name" id="fileName">No file selected</div>
+        </div>
+        <div class="upload-preview" id="previewContainer" style="display:none;">
+            <img id="previewImage" src="#" alt="Preview">
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="field">
+            <label>📅 Date of Baptism</label>
+            <input type="text" id="baptismDate" placeholder="e.g. 18-5-2026" value="18-5-2026">
+        </div>
+        <div class="field">
+            <label>✝️ Baptismal Name</label>
+            <input type="text" id="baptismalName" placeholder="e.g. W.E.L.T.E. SARAH" value="W.E.L.T.E. SARAH">
+        </div>
+    </div>
+    <div class="row">
+        <div class="field">
+            <label>👤 Full Name</label>
+            <input type="text" id="fullName" placeholder="e.g. HANNAH ROBY GOFREY" value="HANNAH ROBY GOFREY">
+        </div>
+    </div>
+    <div class="row">
+        <div class="field">
+            <label>👨 Father's Name</label>
+            <input type="text" id="fatherName" placeholder="e.g. DAVIS ROBERT GOFREY" value="DAVIS ROBERT GOFREY">
+        </div>
+        <div class="field">
+            <label>👩 Mother's Name</label>
+            <input type="text" id="motherName" placeholder="e.g. ATHANIA TESFAGABE" value="ATHANIA TESFAGABE ABRAHAM">
+        </div>
+    </div>
+    <div class="row">
+        <div class="field">
+            <label>🌍 Nationality</label>
+            <input type="text" id="nationality" placeholder="e.g. AUSTRALIAN" value="AUSTRALIAN">
+        </div>
+        <div class="field">
+            <label>📅 Date of Birth</label>
+            <input type="text" id="dob" placeholder="e.g. 10-05-2020" value="10-05-2020">
+        </div>
+    </div>
+    <div class="row">
+        <div class="field">
+            <label>📍 Place of Birth</label>
+            <input type="text" id="birthPlace" placeholder="e.g. PERTH WA" value="PERTH WESTERN AUSTRALIA">
+        </div>
+        <div class="field">
+            <label>👨‍👧 Godfather/Godmother</label>
+            <input type="text" id="godParent" placeholder="e.g. NARDOS TSEGAY" value="NARDOS TSEGAY">
+        </div>
+    </div>
+    <div class="row">
+        <div class="field">
+            <label>⛪ Church</label>
+            <input type="text" id="churchName" placeholder="e.g. St. Michael Church" value="St. Michael Eritrean Orthodox Tewahdo Church in Western Australia Inc">
+        </div>
+        <div class="field">
+            <label>🙏 Confession Priest</label>
+            <input type="text" id="confessionFather" placeholder="e.g. Tsegay Y. Tedla" value="Tsegay Y. Tedla">
+        </div>
+    </div>
+    <div class="row">
+        <div class="field">
+            <label>Church Name (ትግርኛ)</label>
+            <input type="text" id="churchNameTi" placeholder="ትግርኛ" value="ቤተ ክርስቲያን ቅዱስ ሚካኤል ኦርቶዶክስ ተዋህዶ ኣብ ምዕራባዊ ኣውስትራሊያ">
+        </div>
+        <div class="field">
+            <label>🎨 Background Opacity</label>
+            <input type="text" id="bgOpacity" placeholder="0.1 to 0.4" value="0.25">
+        </div>
+    </div>
+    <button onclick="updateCertificate()">✝ Generate / Update Certificate</button>
+</div>
+
+<!-- ============================================================ -->
+<!--  CERTIFICATE (Landscape | English + Tigrinya)                 -->
+<!-- ============================================================ -->
+<div class="certificate" id="certificate">
+
+    <!-- BACKGROUND IMAGE -->
+    <div class="certificate-bg fallback" id="bgImage"></div>
+
+    <!-- MAIN CONTENT -->
+    <div class="certificate-content">
+
+        <!-- HEADER: Church Name -->
+        <div class="header">
+            <div class="church-name" id="churchNameDisplay">St. Michael Eritrean Orthodox Tewahdo Church in Western Australia Inc</div>
+            <div class="church-name-ti" id="churchNameDisplayTi">ቤተ ክርስቲያን ቅዱስ ሚካኤል ኦርቶዶክስ ተዋህዶ ኣብ ምዕራባዊ ኣውስትራሊያ</div>
+        </div>
+
+        <!-- TWO COLUMNS -->
+        <div class="columns">
+
+            <!-- ENGLISH COLUMN -->
+            <div class="column">
+                <div class="column-title">BAPTISM CERTIFICATE</div>
+
+                <div class="field-row">
+                    <span class="field-label">📅 Date</span>
+                    <span class="field-value" id="displayBaptismDate">18-5-2026</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">✝️ Baptismal Name</span>
+                    <span class="field-value" id="displayBaptismalName">W.E.L.T.E. SARAH</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">👤 Name</span>
+                    <span class="field-value" id="displayFullName">HANNAH ROBY GOFREY</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">👨 Father's Name</span>
+                    <span class="field-value" id="displayFatherName">DAVIS ROBERT GOFREY</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">👩 Mother's Name</span>
+                    <span class="field-value" id="displayMotherName">ATHANIA TESFAGABE ABRAHAM</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">🌍 Nationality</span>
+                    <span class="field-value" id="displayNationality">AUSTRALIAN</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">📅 Date of Birth</span>
+                    <span class="field-value" id="displayDob">10-05-2020</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">📍 Place of Birth</span>
+                    <span class="field-value" id="displayBirthPlace">PERTH WESTERN AUSTRALIA</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">👨‍👧 Godfather/Mother</span>
+                    <span class="field-value" id="displayGodParent">NARDOS TSEGAY</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label">🙏 Confession Priest</span>
+                    <span class="field-value" id="displayConfessionFather">Tsegay Y. Tedla</span>
+                </div>
+            </div>
+
+            <!-- TIGRINYA COLUMN -->
+            <div class="column">
+                <div class="column-title column-title-ti">ምስክር ጥምቀት ክርስትና</div>
+
+                <div class="field-row">
+                    <span class="field-label-ti">ቀን</span>
+                    <span class="field-value-ti" id="displayBaptismDateTi">18-5-2026</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ስመ ጥምቀት</span>
+                    <span class="field-value-ti" id="displayBaptismalNameTi">ወ.ኤ.ለ.ተ. ሳራ</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ሙሉ ስም</span>
+                    <span class="field-value-ti" id="displayFullNameTi">ሃና ሮቢ ጎፍሬ</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ስም ኣቦ</span>
+                    <span class="field-value-ti" id="displayFatherNameTi">ዴቪስ ሮበርት ጎፍሬ</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ስም ኣደ</span>
+                    <span class="field-value-ti" id="displayMotherNameTi">ኣታንያ ተስፋገብር ኣብርሃም</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ዜግነት</span>
+                    <span class="field-value-ti" id="displayNationalityTi">ኣውስትራሊያዊ</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ዕለተ ልደት</span>
+                    <span class="field-value-ti" id="displayDobTi">10-05-2020</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ቦታ ልደት</span>
+                    <span class="field-value-ti" id="displayBirthPlaceTi">ፐርዝ ምዕራባዊ ኣውስትራሊያ</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ኣቦ/ኣደ ጥምቀት</span>
+                    <span class="field-value-ti" id="displayGodParentTi">ናርዶስ ፀጋይ</span>
+                </div>
+                <div class="field-row">
+                    <span class="field-label-ti">ኣቦ መናዘዝቲ</span>
+                    <span class="field-value-ti" id="displayConfessionFatherTi">ተስጋይ ይ. ተድላ</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- SIGNATURES & SEAL -->
+        <div class="signatures">
+            <div class="sig-block">
+                <div class="sig-line"></div>
+                <div class="sig-label">Confession Priest's Signature</div>
+                <div class="sig-label-ti">ፊርማ ኣቦ መናዘዝቲ</div>
+            </div>
+            <div class="sig-block">
+                <div class="sig-line"></div>
+                <div class="sig-label">Father's Signature</div>
+                <div class="sig-label-ti">ፊርማ ኣቦ ቤተ ክርስቲያን</div>
+            </div>
+            <div class="sig-block seal">
+                <div class="seal-icon">✠</div>
+                <div>CHURCH OFFICIAL SEAL</div>
+                <div class="seal-ti">ማሕተም ቤተ ክርስቲያን</div>
+                <div class="seal-church-name" id="churchSealDisplay">St. Michael Eritrean Orthodox Tewahdo Church in Western Australia Inc</div>
+                <div class="seal-church-name-ti" id="churchSealDisplayTi">ቤተ ክርስቲያን ቅዱስ ሚካኤል ኦርቶዶክስ ተዋህዶ ኣብ ምዕራባዊ ኣውስትራሊያ</div>
+            </div>
+            <div class="sig-block">
+                <div class="sig-line"></div>
+                <div class="sig-label">Church Official / Administrator</div>
+                <div class="sig-label-ti">ኣመሓዳሪ ቤተ ክርስቲያን</div>
+            </div>
+        </div>
+
+    </div> <!-- end certificate-content -->
+</div> <!-- end certificate -->
+
+<!-- ============================================================ -->
+<!--  JAVASCRIPT                                                   -->
+<!-- ============================================================ -->
+<script>
+// --- Store uploaded image data ---
+let uploadedImageData = null;
+
+// --- Handle Image Upload ---
+function handleImageUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    // Check file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+        alert('⚠️ File is too large! Please upload an image under 5MB.');
+        event.target.value = '';
+        return;
+    }
+
+    // Check file type
+    if (!file.type.startsWith('image/')) {
+        alert('⚠️ Please upload a valid image file (JPG, PNG, WEBP).');
+        event.target.value = '';
+        return;
+    }
+
+    // Show file name
+    document.getElementById('fileName').textContent = '📎 ' + file.name;
+
+    // Read the image
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        uploadedImageData = e.target.result;
+        
+        // Show preview
+        const preview = document.getElementById('previewImage');
+        preview.src = uploadedImageData;
+        document.getElementById('previewContainer').style.display = 'block';
+        
+        // Update certificate background
+        updateCertificate();
+    };
+    reader.readAsDataURL(file);
+}
+
+// --- Update Certificate ---
+function updateCertificate() {
+    // Get form values
+    const baptismDate = document.getElementById('baptismDate').value || '______';
+    const baptismalName = document.getElementById('baptismalName').value || '______';
+    const fullName = document.getElementById('fullName').value || '______';
+    const fatherName = document.getElementById('fatherName').value || '______';
+    const motherName = document.getElementById('motherName').value || '______';
+    const nationality = document.getElementById('nationality').value || '______';
+    const dob = document.getElementById('dob').value || '______';
+    const birthPlace = document.getElementById('birthPlace').value || '______';
+    const godParent = document.getElementById('godParent').value || '______';
+    const confessionFather = document.getElementById('confessionFather').value || '______';
+    const churchName = document.getElementById('churchName').value || 'St. Michael Eritrean Orthodox Tewahdo Church in Western Australia Inc';
+    const churchNameTi = document.getElementById('churchNameTi').value || 'ቤተ ክርስቲያን ቅዱስ ሚካኤል ኦርቶዶክስ ተዋህዶ ኣብ ምዕራባዊ ኣውስትራሊያ';
+    const opacity = parseFloat(document.getElementById('bgOpacity').value) || 0.25;
+
+    // --- English fields ---
+    document.getElementById('displayBaptismDate').textContent = baptismDate;
+    document.getElementById('displayBaptismalName').textContent = baptismalName;
+    document.getElementById('displayFullName').textContent = fullName;
+    document.getElementById('displayFatherName').textContent = fatherName;
+    document.getElementById('displayMotherName').textContent = motherName;
+    document.getElementById('displayNationality').textContent = nationality;
+    document.getElementById('displayDob').textContent = dob;
+    document.getElementById('displayBirthPlace').textContent = birthPlace;
+    document.getElementById('displayGodParent').textContent = godParent;
+    document.getElementById('displayConfessionFather').textContent = confessionFather;
+
+    // --- Tigrinya fields ---
+    document.getElementById('displayBaptismDateTi').textContent = baptismDate;
+    document.getElementById('displayBaptismalNameTi').textContent = baptismalName;
+    document.getElementById('displayFullNameTi').textContent = fullName;
+    document.getElementById('displayFatherNameTi').textContent = fatherName;
+    document.getElementById('displayMotherNameTi').textContent = motherName;
+    document.getElementById('displayNationalityTi').textContent = nationality;
+    document.getElementById('displayDobTi').textContent = dob;
+    document.getElementById('displayBirthPlaceTi').textContent = birthPlace;
+    document.getElementById('displayGodParentTi').textContent = godParent;
+    document.getElementById('displayConfessionFatherTi').textContent = confessionFather;
+
+    // --- Church name ---
+    document.getElementById('churchNameDisplay').textContent = churchName;
+    document.getElementById('churchNameDisplayTi').textContent = churchNameTi;
+    document.getElementById('churchSealDisplay').textContent = churchName;
+    document.getElementById('churchSealDisplayTi').textContent = churchNameTi;
+
+    // --- Background Image (uploaded photo or fallback) ---
+    const bgElement = document.getElementById('bgImage');
+    if (uploadedImageData) {
+        bgElement.style.backgroundImage = "url('" + uploadedImageData + "')";
+        bgElement.classList.remove('fallback');
+    } else {
+        // Keep fallback pattern
+        bgElement.classList.add('fallback');
+    }
+    
+    // --- Opacity ---
+    bgElement.style.opacity = Math.min(Math.max(opacity, 0.05), 0.5);
+}
+
+// Auto-generate on page load
+window.onload = function() {
+    updateCertificate();
+};
+
+// --- Drag and Drop Support ---
+const uploadArea = document.getElementById('uploadArea');
+uploadArea.addEventListener('dragover', function(e) {
+    e.preventDefault();
+    this.style.borderColor = '#8B0000';
+    this.style.background = '#f5f0e8';
+});
+uploadArea.addEventListener('dragleave', function(e) {
+    e.preventDefault();
+    this.style.borderColor = '#b8860b';
+    this.style.background = '#fefcf7';
+});
+uploadArea.addEventListener('drop', function(e) {
+    e.preventDefault();
+    this.style.borderColor = '#b8860b';
+    this.style.background = '#fefcf7';
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        document.getElementById('imageUpload').files = files;
+        handleImageUpload({ target: { files: files } });
+    }
+});
+</script>
+
+</body>
+</html>

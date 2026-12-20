@@ -77,6 +77,7 @@
         this.currentFilters = {};
         this.allMembers = [];
         this.editingTransactionId = null;
+        this.editRequestSequence = 0;
         this.isSubmitting = false;
         this.eventCleanupFunctions = []; // Track cleanup functions
         this.transactionRowCleanup = []; // Track transaction row event listeners
@@ -2145,27 +2146,49 @@ async editTransaction(transactionId) {
     document.querySelectorAll('.action-menu.show').forEach(menu => {
         menu.classList.remove('show');
     });
-    
+
+    const requestSequence = ++this.editRequestSequence;
+    const modal = document.getElementById('transaction-modal');
+    if (modal) modal.style.display = 'none';
+
     try {
         console.log('Editing transaction:', transactionId);
         
         // Fetch the transaction data
         const transaction = await API.get(`/accounting/transaction/${transactionId}`);
+        if (requestSequence !== this.editRequestSequence) return;
+        if (!transaction || String(transaction._id) !== String(transactionId)) {
+            throw new Error('The requested transaction could not be loaded.');
+        }
         
         // Populate the form with existing data
         this.populateEditForm(transaction);
-        
-        // Show the modal
-        document.getElementById('transaction-modal').style.display = 'block';
+
+        if (window.TxnWizard && typeof window.TxnWizard.open === 'function') {
+            window.TxnWizard.open();
+        } else if (modal) {
+            modal.style.display = 'flex';
+        }
         
     } catch (error) {
+        if (requestSequence !== this.editRequestSequence) return;
         console.error('Error loading transaction for edit:', error);
-        alert('Error loading transaction data. Please try again.');
+        alert(error.message || 'Error loading transaction data. Please try again.');
     }
 }
 // FIXED populateEditForm method - Added null checks for all form elements
 populateEditForm(transaction) {
     console.log('📝 Populating edit form with transaction:', transaction);
+
+    const form = document.getElementById('transaction-form');
+    if (!form) {
+        console.error('❌ Transaction form not found in DOM');
+        alert('Error: Form is missing. Please refresh the page.');
+        return;
+    }
+
+    form.reset();
+    this.setFormToAddMode();
     
     // Set basic fields with null checks
     const typeField = document.getElementById('transaction-type');
@@ -2224,7 +2247,8 @@ populateEditForm(transaction) {
     // Set description after options are populated
     const descriptionSelect = document.getElementById('transaction-description');
     if (descriptionSelect) {
-        const existingOption = descriptionSelect.querySelector(`option[value="${transaction.description}"]`);
+        const existingOption = Array.from(descriptionSelect.options)
+            .find(option => option.value === transaction.description);
         
         if (existingOption) {
             descriptionSelect.value = transaction.description;
@@ -2242,11 +2266,9 @@ populateEditForm(transaction) {
     console.log('🔍 Setting category to:', transaction.category);
     
     // ✅ CRITICAL FIX: Set the editing transaction ID IMMEDIATELY
-    const form = document.getElementById('transaction-form');
-    if (form) {
-        form.dataset.editingTransactionId = transaction._id;
-        console.log('✅ Set editingTransactionId:', form.dataset.editingTransactionId);
-    }
+    this.editingTransactionId = transaction._id;
+    form.dataset.editingTransactionId = transaction._id;
+    console.log('✅ Set editingTransactionId:', form.dataset.editingTransactionId);
     
     // ✅ FIXED: Better payee data handling
     const selectedMemberIdField = document.getElementById('selected-member-id');
@@ -2720,6 +2742,7 @@ onPaymentMethodChange() {
 
 // Updated showAddTransactionForm method
 showAddTransactionForm() {
+    this.editRequestSequence += 1;
     const form = document.getElementById('transaction-form');
     
     // ✅ CRITICAL: Clear any existing editing state
@@ -2781,6 +2804,7 @@ showAddTransactionForm() {
 }
 // Update your closeModal to reset form mode:
 closeModal() {
+    this.editRequestSequence += 1;
     document.getElementById('transaction-modal').style.display = 'none';
     document.getElementById('member-search-results').style.display = 'none';
     this.setFormToAddMode(); // Reset to add mode when closing
@@ -3621,6 +3645,17 @@ async loadPromises() {
         const month = String(date.getMonth() + 1).padStart(2, '0');
         const year = date.getFullYear();
         return `${day}/${month}/${year}`;
+    }
+
+    formatDateForApi(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
+    getPreviousDateForApi(date) {
+        return this.formatDateForApi(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1));
     }
 
     parseDisplayDate(dateValue) {
@@ -4825,9 +4860,9 @@ closeSignatureModal() {
                     return;
                 }
 
-                // Convert to ISO date strings (YYYY-MM-DD) for the API
-                const startDate = startDateObj.toISOString().split('T')[0];
-                const endDate   = endDateObj.toISOString().split('T')[0];
+                // Preserve the selected local calendar dates when sending date-only API values.
+                const startDate = this.formatDateForApi(startDateObj);
+                const endDate   = this.formatDateForApi(endDateObj);
                 
                 console.log('Loading bank statement from', startDate, 'to', endDate);
                 
@@ -4836,7 +4871,8 @@ closeSignatureModal() {
                 const transactions = response.transactions || [];
                 
                 // Calculate opening balance (all transactions before start date)
-                const openingResponse = await API.get(`/accounting?endDate=${startDate}&summary=true`);
+                const openingEndDate = this.getPreviousDateForApi(startDateObj);
+                const openingResponse = await API.get(`/accounting?endDate=${openingEndDate}&summary=true`);
                 const openingBalance = openingResponse.summary?.netBalance || 0;
                 
                 this.renderBankStatement(transactions, openingBalance, startDate, endDate);
@@ -4974,14 +5010,17 @@ closeSignatureModal() {
                 // Parse DD/MM/YYYY for API calls — backend expects YYYY-MM-DD for ISO-only params
                 const startDateExportObj = this.parseDisplayDate(startDateRawExport);
                 const endDateExportObj   = this.parseDisplayDate(endDateRawExport);
-                const startDate = startDateExportObj ? startDateExportObj.toISOString().split('T')[0] : startDateRawExport;
-                const endDate   = endDateExportObj   ? endDateExportObj.toISOString().split('T')[0]   : endDateRawExport;
+                const startDate = startDateExportObj ? this.formatDateForApi(startDateExportObj) : startDateRawExport;
+                const endDate   = endDateExportObj   ? this.formatDateForApi(endDateExportObj)   : endDateRawExport;
                 
                 // Get the statement data
                 const response = await API.get(`/accounting?startDate=${startDate}&endDate=${endDate}&sortBy=date&sortOrder=asc`);
                 const transactions = response.transactions || [];
                 
-                const openingResponse = await API.get(`/accounting?endDate=${startDate}&summary=true`);
+                const openingEndDate = startDateExportObj
+                    ? this.getPreviousDateForApi(startDateExportObj)
+                    : startDate;
+                const openingResponse = await API.get(`/accounting?endDate=${openingEndDate}&summary=true`);
                 const openingBalance = openingResponse.summary?.netBalance || 0;
                 
                 // Generate PDF using the API class with proper authentication

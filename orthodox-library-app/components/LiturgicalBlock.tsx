@@ -6,7 +6,7 @@
 "use client";
 
 import { LiturgicalBlock, Language } from "@/models/types";
-import { getRoleColor, styleToClasses, getTranslation } from "@/lib/utils";
+import { getRoleColor, styleToClasses, getTranslation, languageNames } from "@/lib/utils";
 
 interface LiturgicalBlockProps {
   block: LiturgicalBlock;
@@ -21,7 +21,11 @@ export default function LiturgicalBlockComponent({
   displayMode = "reader",
   showRole = true,
 }: LiturgicalBlockProps) {
-  const text = getTranslation(block.translations as Record<string, string | undefined>, language);
+  const text = getTranslation(
+    block.translations as Record<string, string | undefined>,
+    language,
+    `No ${languageNames[language]} translation available.`
+  );
   const roleColor = getRoleColor(block.role);
   const customStyles = "";
 

@@ -2,6 +2,8 @@
  * Real API client - connects to backend at /api/orthodox-library
  */
 
+import { getAuthHeaders, getToken, getVolunteerAuthHeaders } from '@/lib/auth';
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
 export interface Book {
@@ -25,10 +27,24 @@ export interface Block {
   order: number;
   type: string;
   role: string;
-  translations: { gez?: string; ti?: string; en?: string; am?: string };
+  translations: Record<string, string | undefined>;
   isRubric: boolean;
   isResponsive: boolean;
   metadata?: { enteredBy?: string; language?: string };
+}
+
+export interface ReviewChange {
+  blockId: string;
+  order: number;
+  language: string;
+  originalText: string;
+  proposedText: string;
+  originalRole: string;
+  proposedRole: string;
+  originalType: string;
+  proposedType: string;
+  originalIsRubric: boolean;
+  proposedIsRubric: boolean;
 }
 
 export interface Assignment {
@@ -43,6 +59,8 @@ export interface Assignment {
   startOrder: number;
   endOrder: number;
   language: string;
+  mode?: 'entry' | 'review';
+  submittedChanges?: ReviewChange[];
   taskSize: 'small' | 'medium' | 'large';
   status: 'unassigned' | 'assigned' | 'in-progress' | 'completed' | 'verified';
   progress: { completedBlocks: number; totalBlocks: number };
@@ -81,7 +99,10 @@ export async function fetchBooks(category?: string, options?: { all?: boolean; s
   if (options?.all)       q.set('all', 'true');
   if (options?.status)    q.set('status', options.status);
   try {
-    const res = await fetch(`${API_BASE}/api/orthodox-library/books?${q}`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/api/orthodox-library/books?${q}`, {
+      cache: 'no-store',
+      headers: getAuthHeaders()
+    });
     const data = await res.json();
     return data.success ? data.data : [];
   } catch { return []; }
@@ -89,7 +110,10 @@ export async function fetchBooks(category?: string, options?: { all?: boolean; s
 
 export async function fetchBook(bookId: string): Promise<Book | null> {
   try {
-    const res = await fetch(`${API_BASE}/api/orthodox-library/books/${bookId}`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/api/orthodox-library/books/${bookId}`, {
+      cache: 'no-store',
+      headers: getAuthHeaders()
+    });
     const data = await res.json();
     return data.success ? data.data : null;
   } catch { return null; }
@@ -97,7 +121,10 @@ export async function fetchBook(bookId: string): Promise<Book | null> {
 
 export async function fetchBookStructure(bookId: string): Promise<BookStructure[]> {
   try {
-    const res = await fetch(`${API_BASE}/api/orthodox-library/books/${bookId}/structure`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/api/orthodox-library/books/${bookId}/structure`, {
+      cache: 'no-store',
+      headers: getAuthHeaders()
+    });
     const data = await res.json();
     return data.success ? data.data : [];
   } catch { return []; }
@@ -107,7 +134,7 @@ export async function updateBookLanguages(bookId: string, languages: string[]): 
   try {
     const res = await fetch(`${API_BASE}/api/orthodox-library/books/${bookId}/languages`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ languages })
     });
     const data = await res.json();
@@ -120,32 +147,68 @@ export async function updateBookLanguages(bookId: string, languages: string[]): 
 export async function fetchBlocks(bookId: string, sectionId?: string): Promise<Block[]> {
   const q = sectionId ? `?sectionId=${sectionId}` : '';
   try {
-    const res = await fetch(`${API_BASE}/api/orthodox-library/books/${bookId}/blocks${q}`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/api/orthodox-library/books/${bookId}/blocks${q}`, {
+      cache: 'no-store',
+      headers: getToken() ? getAuthHeaders() : getVolunteerAuthHeaders()
+    });
     const data = await res.json();
     return data.success ? data.data : [];
   } catch { return []; }
 }
 
-export async function submitBlocks(blocks: Partial<Block>[]): Promise<{ success: boolean; count: number }> {
+export async function submitBlocks(
+  assignmentId: string,
+  blocks: Partial<Block>[]
+): Promise<{ success: boolean; count: number }> {
   try {
     const res = await fetch(`${API_BASE}/api/orthodox-library/blocks/bulk`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ blocks })
+      headers: getVolunteerAuthHeaders(),
+      body: JSON.stringify({ assignmentId, blocks })
     });
     const data = await res.json();
     return { success: data.success, count: data.count || 0 };
   } catch { return { success: false, count: 0 }; }
 }
 
+export async function submitReviewChanges(
+  assignmentId: string,
+  changes: Array<{
+    blockId: string;
+    order: number;
+    text: string;
+    role: string;
+    type: string;
+    isRubric: boolean;
+  }>
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/${assignmentId}/submissions`, {
+      method: 'POST',
+      headers: getVolunteerAuthHeaders(),
+      body: JSON.stringify({ changes })
+    });
+    const data = await res.json();
+    return data.success;
+  } catch { return false; }
+}
+
 // ── Assignments ────────────────────────────────────────────────────────────
 
-export async function fetchMyAssignments(email: string): Promise<Assignment[]> {
+export async function fetchMyAssignments(): Promise<{ data: Assignment[]; error?: string }> {
   try {
-    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/my/${encodeURIComponent(email)}`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/my`, {
+      cache: 'no-store',
+      headers: getVolunteerAuthHeaders()
+    });
     const data = await res.json();
-    return data.success ? data.data : [];
-  } catch { return []; }
+    if (!res.ok || !data.success) {
+      return { data: [], error: data.message || 'Could not load assignments' };
+    }
+    return { data: data.data, error: undefined };
+  } catch {
+    return { data: [], error: 'Could not reach the server while loading assignments' };
+  }
 }
 
 export async function fetchAllAssignments(params?: {
@@ -157,7 +220,10 @@ export async function fetchAllAssignments(params?: {
     if (params?.bookId) q.set('bookId', params.bookId);
     if (params?.category) q.set('category', params.category);
     if (params?.volunteerEmail) q.set('volunteerEmail', params.volunteerEmail);
-    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments?${q}`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments?${q}`, {
+      cache: 'no-store',
+      headers: getAuthHeaders()
+    });
     const data = await res.json();
     return data.success ? data.data : [];
   } catch { return []; }
@@ -165,7 +231,10 @@ export async function fetchAllAssignments(params?: {
 
 export async function fetchBookProgress(bookId: string): Promise<BookProgress | null> {
   try {
-    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/book/${bookId}/progress`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/book/${bookId}/progress`, {
+      cache: 'no-store',
+      headers: getAuthHeaders()
+    });
     const data = await res.json();
     return data.success ? data : null;
   } catch { return null; }
@@ -180,7 +249,7 @@ export async function createAssignment(payload: {
   try {
     const res = await fetch(`${API_BASE}/api/orthodox-library/assignments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(payload)
     });
     const data = await res.json();
@@ -192,12 +261,12 @@ export async function createBulkTasks(payload: {
   bookId: string; bookTitle: string; category?: string;
   sectionId: string; subtitle?: string;
   totalVerses: number; taskCount: number;
-  language: string; notes?: string;
+  language: string; mode?: 'entry' | 'review'; notes?: string;
 }): Promise<Assignment[]> {
   try {
     const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/bulk`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(payload)
     });
     const data = await res.json();
@@ -205,30 +274,44 @@ export async function createBulkTasks(payload: {
   } catch { return []; }
 }
 
-export async function assignVolunteer(
+export async function reviewAssignment(
   assignmentId: string,
-  volunteerEmail: string,
-  volunteerName: string
+  decision: 'approve' | 'reject',
+  token: string
 ): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/${assignmentId}/assign`, {
+    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/${assignmentId}/review`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ volunteerEmail, volunteerName })
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ decision })
     });
     const data = await res.json();
     return data.success;
   } catch { return false; }
 }
 
-export async function updateAssignmentStatus(
-  assignmentId: string, status: string, completedBlocks?: number
-): Promise<boolean> {
+export async function assignVolunteer(
+  assignmentId: string,
+  volunteerEmail: string,
+  volunteerName: string
+): Promise<{ success: boolean; notificationSent: boolean }> {
+  try {
+    const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/${assignmentId}/assign`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ volunteerEmail, volunteerName })
+    });
+    const data = await res.json();
+    return { success: Boolean(data.success), notificationSent: Boolean(data.notificationSent) };
+  } catch { return { success: false, notificationSent: false }; }
+}
+
+export async function updateAssignmentStatus(assignmentId: string): Promise<boolean> {
   try {
     const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/${assignmentId}/status`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, completedBlocks })
+      headers: getVolunteerAuthHeaders(),
+      body: JSON.stringify({ status: 'in-progress' })
     });
     const data = await res.json();
     return data.success;
@@ -238,7 +321,8 @@ export async function updateAssignmentStatus(
 export async function deleteAssignment(assignmentId: string): Promise<boolean> {
   try {
     const res = await fetch(`${API_BASE}/api/orthodox-library/assignments/${assignmentId}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: getAuthHeaders()
     });
     const data = await res.json();
     return data.success;

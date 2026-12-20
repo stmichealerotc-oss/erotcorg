@@ -78,7 +78,7 @@ export function getTranslation(
   fallback = ""
 ): string {
   if (!translations) return fallback;
-  return translations[language] || translations["en"] || fallback;
+  return translations[language] || fallback;
 }
 
 /**

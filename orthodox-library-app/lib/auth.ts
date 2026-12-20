@@ -103,6 +103,17 @@ export interface VolunteerUser {
 }
 
 const VOLUNTEER_KEY = 'orthlib_volunteer';
+const VOLUNTEER_TOKEN_KEY = 'orthlib_volunteer_token';
+
+export function getVolunteerToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(VOLUNTEER_TOKEN_KEY);
+}
+
+export function setVolunteerToken(token: string): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(VOLUNTEER_TOKEN_KEY, token);
+}
 
 export function getVolunteerUser(): VolunteerUser | null {
   if (typeof window === 'undefined') return null;
@@ -119,7 +130,16 @@ export function setVolunteerUser(user: VolunteerUser): void {
 export function clearVolunteerUser(): void {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(VOLUNTEER_KEY);
+  localStorage.removeItem(VOLUNTEER_TOKEN_KEY);
 }
+
+export function getVolunteerAuthHeaders(): Record<string, string> {
+  const token = getVolunteerToken();
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+    : { 'Content-Type': 'application/json' };
+}
+
 export function getAuthHeaders(): Record<string, string> {
     const token = getToken();
   return token

@@ -153,7 +153,7 @@ Alternatively, push to Vercel/GitHub and the platform will run the build automat
 
 ### 1. Reader Mode
 - Sequential, single-language reading
-- Instant language switching (Ge'ez/Tigrinya/English)
+- Uses the app-wide language selection (Ge'ez/Tigrinya/English)
 - Mobile-friendly responsive design
 - Role indicators for speaker identification
 
@@ -232,7 +232,7 @@ All languages are stored together in each content block for **instant switching*
 ### Phase 1 (Current - MVP)
 - ✅ Basic Next.js project setup
 - ✅ Mock data service with sample liturgical content
-- ✅ Reader mode with language switching
+- ✅ Reader mode follows the app-wide language selection
 - ✅ Study mode (3-column comparison)
 - ✅ Display/Projector mode with role colors
 - ✅ Homepage with mode explanations

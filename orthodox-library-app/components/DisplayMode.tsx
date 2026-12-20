@@ -10,9 +10,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { LiturgicalBlock as LiturgicalBlockType, Language, Book } from "@/models/types";
-import { getTranslation, getRoleBackgroundColor, styleToClasses } from "@/lib/utils";
+import { LiturgicalBlock as LiturgicalBlockType, Book } from "@/models/types";
+import { getTranslation, getRoleBackgroundColor, styleToClasses, languageNames } from "@/lib/utils";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/solid";
+import { useLibraryLanguage } from "@/components/LibraryLanguageProvider";
 
 interface DisplayModeProps {
   book: Book;
@@ -21,7 +22,7 @@ interface DisplayModeProps {
 
 export default function DisplayMode({ book, blocks }: DisplayModeProps) {
   const [currentBlockIndex, setCurrentBlockIndex] = useState(0);
-  const [language, setLanguage] = useState<Language>("ti");
+  const { language } = useLibraryLanguage();
   const [fontSize, setFontSize] = useState(4); // text-4xl
   const [autoScroll, setAutoScroll] = useState(false);
 
@@ -86,7 +87,7 @@ export default function DisplayMode({ book, blocks }: DisplayModeProps) {
           <p
             className={`${fontSizes[fontSize]} font-serif text-white leading-relaxed font-bold`}
           >
-            {text}
+            {text || `No ${languageNames[language]} translation`}
           </p>
 
           {/* Rubric indicator */}
@@ -120,21 +121,6 @@ export default function DisplayMode({ book, blocks }: DisplayModeProps) {
           >
             <ChevronRightIcon className="w-6 h-6" />
           </button>
-        </div>
-
-        {/* Language selector */}
-        <div className="flex gap-2">
-          {(["gez", "ti", "en"] as Language[]).map((lang) => (
-            <button
-              key={lang}
-              onClick={() => setLanguage(lang)}
-              className={`px-3 py-1 text-sm rounded ${
-                language === lang ? "bg-blue-600" : "bg-gray-700 hover:bg-gray-600"
-              }`}
-            >
-              {lang.toUpperCase()}
-            </button>
-          ))}
         </div>
 
         {/* Font size and other controls */}

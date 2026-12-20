@@ -4,6 +4,7 @@ const Notification = require('../models/Notification');
 const Member = require('../models/Member');
 const { authenticateToken } = require('../middleware/auth');
 const { authorizeModulePermission } = require('../middleware/modulePermissions');
+const { findMemberForUser, sendMemberAccessError } = require('../utils/memberAccess');
 
 // Dynamic import for expo-server-sdk (ES module)
 let Expo;
@@ -19,8 +20,6 @@ router.use(authenticateToken);
 router.post('/register-token', async (req, res) => {
   try {
     const { pushToken, deviceId, platform } = req.body;
-    const userId = req.user.id;
-
     if (!pushToken || !deviceId) {
       return res.status(400).json({ error: 'Push token and device ID are required' });
     }
@@ -35,12 +34,7 @@ router.post('/register-token', async (req, res) => {
       return res.status(400).json({ error: 'Invalid Expo push token format' });
     }
 
-    // Find member by user ID
-    const member = await Member.findOne({ _id: userId });
-    
-    if (!member) {
-      return res.status(404).json({ error: 'Member not found' });
-    }
+    const member = await findMemberForUser(req.user);
 
     // Check if token already exists for this device
     const existingTokenIndex = member.pushTokens.findIndex(
@@ -74,6 +68,7 @@ router.post('/register-token', async (req, res) => {
 
   } catch (error) {
     console.error('❌ Error registering push token:', error);
+    if (error.statusCode) return sendMemberAccessError(res, error);
     res.status(500).json({ error: 'Failed to register push token' });
   }
 });
@@ -387,20 +382,19 @@ router.get('/history', authorizeModulePermission('notifications', 'view'), async
 // PUT /api/notifications/settings - Update notification settings
 router.put('/settings', async (req, res) => {
   try {
-    const userId = req.user.id;
-    const settings = req.body;
-
-    const member = await Member.findById(userId);
-    
-    if (!member) {
-      return res.status(404).json({ error: 'Member not found' });
+    const allowedSettings = ['paymentReminders', 'eventAnnouncements', 'prayerRequests'];
+    const updates = {};
+    for (const setting of allowedSettings) {
+      if (typeof req.body?.[setting] === 'boolean') updates[setting] = req.body[setting];
+    }
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'Provide at least one valid notification preference.' });
     }
 
-    // Update notification settings
-    member.notificationSettings = {
-      ...member.notificationSettings,
-      ...settings
-    };
+    const member = await findMemberForUser(req.user);
+    for (const [setting, value] of Object.entries(updates)) {
+      member.set(`notificationSettings.${setting}`, value);
+    }
 
     await member.save();
 
@@ -411,6 +405,7 @@ router.put('/settings', async (req, res) => {
 
   } catch (error) {
     console.error('❌ Error updating notification settings:', error);
+    if (error.statusCode) return sendMemberAccessError(res, error);
     res.status(500).json({ error: 'Failed to update notification settings' });
   }
 });
@@ -418,13 +413,7 @@ router.put('/settings', async (req, res) => {
 // GET /api/notifications/settings - Get notification settings
 router.get('/settings', async (req, res) => {
   try {
-    const userId = req.user.id;
-
-    const member = await Member.findById(userId);
-    
-    if (!member) {
-      return res.status(404).json({ error: 'Member not found' });
-    }
+    const member = await findMemberForUser(req.user);
 
     res.json({ 
       settings: member.notificationSettings || {
@@ -437,6 +426,7 @@ router.get('/settings', async (req, res) => {
 
   } catch (error) {
     console.error('❌ Error fetching notification settings:', error);
+    if (error.statusCode) return sendMemberAccessError(res, error);
     res.status(500).json({ error: 'Failed to fetch notification settings' });
   }
 });

@@ -92,8 +92,8 @@ export default function RegisterPage() {
           <h1 className="text-2xl font-bold text-green-900 mb-2">Thank You!</h1>
           <p className="text-gray-600 mb-2">Your registration has been received.</p>
           <p className="text-gray-500 text-sm mb-6">
-            An administrator will review your profile and assign tasks that match your skills and availability.
-            You&apos;ll be able to log in at the volunteer portal once assigned.
+            Check your email and verify your address. An administrator will then review your profile.
+            Once approved, use the Volunteer Portal to request a one-time sign-in link and see your assignments.
           </p>
           <Link href="/volunteer" className="block bg-green-600 text-white py-2.5 rounded-lg font-semibold hover:bg-green-700 mb-3">
             Go to Volunteer Portal
@@ -405,8 +405,8 @@ export default function RegisterPage() {
         </div>
 
         <p className="text-center text-green-300 text-xs mt-4">
-          Already registered?{' '}
-          <Link href="/volunteer" className="underline hover:text-white">Go to Volunteer Portal</Link>
+        Already registered?{' '}
+        <Link href="/volunteer" className="underline hover:text-white">Go to Volunteer Portal</Link>
         </p>
       </div>
     </div>

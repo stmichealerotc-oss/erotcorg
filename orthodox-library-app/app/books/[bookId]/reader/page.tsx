@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { fetchBook, fetchBlocks, fetchBookStructure, type Book, type Block, type BookStructure } from '@/lib/realApi';
+import { useLibraryLanguage } from '@/components/LibraryLanguageProvider';
 
 const LANG_LABELS: Record<string, string> = {
   gez: "Ge'ez", ti: 'Tigrinya', en: 'English', am: 'Amharic', ar: 'Arabic'
@@ -25,7 +26,7 @@ export default function ReaderPage() {
   const [book, setBook]           = useState<Book | null>(null);
   const [structure, setStructure] = useState<BookStructure[]>([]);
   const [blocks, setBlocks]       = useState<Block[]>([]);
-  const [language, setLanguage]   = useState('en');
+  const { language } = useLibraryLanguage();
   const [section, setSection]     = useState('');   // '' = all sections
   const [search, setSearch]       = useState('');
   const [loading, setLoading]     = useState(true);
@@ -38,7 +39,6 @@ export default function ReaderPage() {
       .then(([b, struct]) => {
         setBook(b);
         setStructure(struct);
-        if (b?.languages?.length) setLanguage(b.languages[0]);
       })
       .finally(() => setLoading(false));
   }, [bookId]);
@@ -82,18 +82,6 @@ export default function ReaderPage() {
       <div className="sticky top-0 bg-white z-10 pb-4 border-b mb-6 space-y-3">
         <Link href={`/books/${bookId}`} className="text-sm text-gray-400 hover:text-gray-600 inline-block">← Back</Link>
         <h1 className="text-2xl font-bold">{book.title}</h1>
-
-        {/* Language tabs */}
-        <div className="flex gap-2 flex-wrap">
-          {(book.languages || ['en']).map(lang => (
-            <button key={lang} onClick={() => setLanguage(lang)}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
-                language === lang ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}>
-              {LANG_LABELS[lang] || lang}
-            </button>
-          ))}
-        </div>
 
         {/* Section filter */}
         {structure.length > 1 && (

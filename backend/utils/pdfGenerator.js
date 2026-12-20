@@ -157,7 +157,7 @@ class PDFGenerator {
             const dark = '#333333';
             const L = 50, R = 545, W = 495;
 
-            const receiptId = transaction._id.toString().substring(18);
+            const receiptId = transaction.transactionNumber || transaction._id.toString().substring(18);
             const txDate = new Date(transaction.date).toLocaleDateString('en-AU', { day: '2-digit', month: '2-digit', year: 'numeric' });
             const receiptDate = new Date().toLocaleDateString('en-AU', { day: '2-digit', month: '2-digit', year: 'numeric' });
             const amount = `$${Number(transaction.amount).toFixed(2)}`;
@@ -553,6 +553,7 @@ class PDFGenerator {
     generateReceiptHTML(transaction, signatureInfo = null, qrCode = null) {
         const receiptDate = new Date().toLocaleDateString();
         const transactionDate = new Date(transaction.date).toLocaleDateString();
+        const receiptNumber = transaction.transactionNumber || transaction._id.toString().substring(18);
         
         // Get payee information (no total contributions calculation needed)
         let payeeName = 'Unknown';
@@ -775,7 +776,7 @@ class PDFGenerator {
                     <div class="receipt-header-row">
                         <span><strong>Receipt Date:</strong> ${receiptDate}</span>
                         <span><strong>Transaction Date:</strong> ${transactionDate}</span>
-                        <span><strong>Receipt #:</strong> ${transaction._id.toString().substring(18)}</span>
+                        <span><strong>Receipt #:</strong> ${receiptNumber}</span>
                     </div>
                     <div class="info-row">
                         <span><strong>Donor Name:</strong></span>
@@ -846,6 +847,7 @@ class PDFGenerator {
     generateSimplifiedReceiptHTML(transaction, signatureInfo = null) {
         const receiptDate = new Date().toLocaleDateString();
         const transactionDate = new Date(transaction.date).toLocaleDateString();
+        const receiptNumber = transaction.transactionNumber || transaction._id.toString().substring(18);
         
         // Get payee information
         let payeeName = 'Unknown';
@@ -1024,7 +1026,7 @@ class PDFGenerator {
                     <div class="receipt-header-row">
                         <span><strong>Receipt Date:</strong> ${receiptDate}</span>
                         <span><strong>Transaction Date:</strong> ${transactionDate}</span>
-                        <span><strong>Receipt #:</strong> ${transaction._id.toString().substring(18)}</span>
+                        <span><strong>Receipt #:</strong> ${receiptNumber}</span>
                     </div>
                     <div class="info-row">
                         <span><strong>Donor Name:</strong></span>
@@ -1284,8 +1286,8 @@ class PDFGenerator {
                .text('Transaction Detail', L, y);
             y += 14;
 
-            const wDate=53, wDesc=150, wRef=59, wCat=62, wDebit=63, wCredit=63, wBal=95;
-            const cDate=L, cDesc=cDate+wDate, cRef=cDesc+wDesc, cCat=cRef+wRef,
+            const wDate=70, wDesc=192, wCat=62, wDebit=63, wCredit=63, wBal=95;
+            const cDate=L, cDesc=cDate+wDate, cCat=cDesc+wDesc,
                 cDebit=cCat+wCat, cCredit=cDebit+wDebit, cBal=cCredit+wCredit;
             const drawCell = (value, x, yy, width, height, options = {}) => {
                 const fontSize = options.fontSize || 7.5;
@@ -1314,7 +1316,6 @@ class PDFGenerator {
                 const headerOptions = { font: 'Helvetica-Bold', fontSize: 7.5, color: '#ffffff', inset: 4 };
                 drawCell('Date', cDate, yy, wDate, 20, headerOptions);
                 drawCell('Description', cDesc, yy, wDesc, 20, headerOptions);
-                drawCell('Reference', cRef, yy, wRef, 20, headerOptions);
                 drawCell('Category', cCat, yy, wCat, 20, headerOptions);
                 drawCell('Debit', cDebit, yy, wDebit, 20, { ...headerOptions, align: 'right' });
                 drawCell('Credit', cCredit, yy, wCredit, 20, { ...headerOptions, align: 'right' });
@@ -1324,9 +1325,13 @@ class PDFGenerator {
 
             const pageBottom = 790;
             const closingAndFooterReserve = 18 + 58;
-            const startContinuationPage = () => {
+            const drawPageNumber = () => {
+                const label = `Page ${pageNum}`;
                 doc.fontSize(7).fillColor(grey).font('Helvetica')
-                         .text(`Page ${pageNum}`, L, 805, { width: W, align: 'right' });
+                   .text(label, R - doc.widthOfString(label), 775, { lineBreak: false });
+            };
+            const startContinuationPage = () => {
+                drawPageNumber();
                 doc.addPage({ margin: 25 });
                 pageNum += 1;
                 y = 30;
@@ -1348,7 +1353,6 @@ class PDFGenerator {
             const balanceRowOptions = { font: 'Helvetica-Bold', fontSize: 7.5, color: darkBlue };
             drawCell(startStr, cDate, y, wDate, 16, balanceRowOptions);
             drawCell('Opening Balance', cDesc, y, wDesc, 16, balanceRowOptions);
-            drawCell('-', cRef, y, wRef, 16, balanceRowOptions);
             drawCell('-', cCat, y, wCat, 16, balanceRowOptions);
             drawCell('-', cDebit, y, wDebit, 16, { ...balanceRowOptions, align: 'right' });
             drawCell('-', cCredit, y, wCredit, 16, { ...balanceRowOptions, align: 'right' });
@@ -1371,7 +1375,6 @@ class PDFGenerator {
                         : null);
                 const rawDesc = tx.description || 'No description';
                 const desc    = payeeName ? `${rawDesc} - ${payeeName}` : rawDesc;
-                const ref     = tx.reference || '-';
                 const cat     = tx.category || '-';
 
                 let debit = '-', credit = '-';
@@ -1382,7 +1385,6 @@ class PDFGenerator {
                 const cellOptions = { fontSize: 7.5 };
                 drawCell(fmtD(tx.date), cDate, y, wDate, ROW, cellOptions);
                 drawCell(desc, cDesc, y, wDesc, ROW, cellOptions);
-                drawCell(ref, cRef, y, wRef, ROW, cellOptions);
                 drawCell(cat, cCat, y, wCat, ROW, cellOptions);
                 drawCell(debit, cDebit, y, wDebit, ROW, { ...cellOptions, color: debit === '-' ? grey : red, font: 'Helvetica-Bold', align: 'right' });
                 drawCell(credit, cCredit, y, wCredit, ROW, { ...cellOptions, color: credit === '-' ? grey : green, font: 'Helvetica-Bold', align: 'right' });
@@ -1397,7 +1399,6 @@ class PDFGenerator {
             doc.rect(L, y, W, 18).strokeColor('#c5cae9').lineWidth(0.5).stroke();
             drawCell(endStr, cDate, y, wDate, 18, balanceRowOptions);
             drawCell('Closing Balance', cDesc, y, wDesc, 18, balanceRowOptions);
-            drawCell('-', cRef, y, wRef, 18, balanceRowOptions);
             drawCell('-', cCat, y, wCat, 18, balanceRowOptions);
             drawCell('-', cDebit, y, wDebit, 18, { ...balanceRowOptions, align: 'right' });
             drawCell('-', cCredit, y, wCredit, 18, { ...balanceRowOptions, align: 'right' });
@@ -1406,8 +1407,7 @@ class PDFGenerator {
 
             // ── Footer ────────────────────────────────────────────────────
             if (y + 48 > pageBottom) {
-                doc.fontSize(7).fillColor(grey).font('Helvetica')
-                         .text(`Page ${pageNum}`, L, 805, { width: W, align: 'right' });
+                drawPageNumber();
                 doc.addPage({ margin: 25 });
                 pageNum += 1;
                 y = 30;
